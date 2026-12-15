@@ -96,10 +96,10 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
 .sell button { padding: 3px 8px; font-size: 12px; }
 .link { background: none; border: none; color: var(--text-secondary); text-decoration: underline; padding: 0; font-size: 12px; }
 
-svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+.chart-wrap svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
 .tick { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* halo in the surface color so reference lines pass behind text */
-svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
+.chart-wrap svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
 .chart-wrap { position: relative; }
 .tooltip {
   position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
@@ -108,27 +108,25 @@ svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; str
 }
 .tooltip b { font-weight: 600; }
 .empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
-/* ---------- desk scene ---------- */
+/* ---------- desk scene: high-rise office, seen from behind ---------- */
 .scene-root {
-  --wall: #f3e9dc; --wall-2: #ead9c4; --floor: #c9a57f; --floor-2: #b8916a; --rug: #d97a5b;
-  --desk: #8a5a3b; --desk-top: #a26d48; --desk-leg: #6f4529;
-  --bezel: #2b2f36; --screen: #0f1a2b; --screen-ink: #9fd3ff; --screen-dim: #4b6a8a;
-  --hoodie: #4f6bd8; --hoodie-2: #3f57b8; --skin: #f0c39d; --hair: #3a2a22; --pants: #39424f;
-  --chair: #3b3f47; --cork: #c79a62; --note-1: #ffe58a; --note-2: #ffc1d4; --note-3: #b8f0c8;
-  --mug: #e8574a; --plant: #3d9a5b; --pot: #c56a43; --lamp: #e9b949; --shadow: rgba(0,0,0,.12);
-  --glow: rgba(255, 220, 140, 0); --steam: #a9a39a;
+  --wall: #e9e4dc; --frame: #2a2f38; --sill: #d9d3c9;
+  --desk-far: #c69c74; --desk-near: #9b6f49; --desk-edge: #6e4b30; --floor: #4a4f57;
+  --hoodie: #4f6bd8; --hoodie-hi: #7591f2; --hoodie-dark: #3c55b8;
+  --hair: #2e211b; --hair-hi: #5e4636; --skin: #e8b892; --skin-shade: #cf9a73;
+  --bezel: #1d2128; --screen: #0d1726; --screen-ink: #a8dcff; --screen-dim: #5f80a0;
+  --note-1: #ffe58a; --note-2: #ffc1d4; --note-3: #b8f0c8; --steam: #9c958c;
+  --rim: #ffe3b0; --win-light: #fff3d6; --shadow: rgba(0,0,0,.14);
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .scene-root {
-    --wall: #2a2d3e; --wall-2: #23263a; --floor: #3a3346; --floor-2: #2f2a3b; --rug: #7a3f4f;
-    --desk: #5a3d2b; --desk-top: #6e4a33; --desk-leg: #48301f; --cork: #8a6a45; --shadow: rgba(0,0,0,.35);
-    --glow: rgba(255, 210, 120, .22); --steam: #e6e6e6;
+    --wall: #232633; --sill: #2d3140; --desk-far: #6b4a33; --desk-near: #4a3222; --desk-edge: #33231a;
+    --floor: #16181e; --steam: #d8d8d8; --shadow: rgba(0,0,0,.4);
   }
 }
 :root[data-theme="dark"] .scene-root {
-  --wall: #2a2d3e; --wall-2: #23263a; --floor: #3a3346; --floor-2: #2f2a3b; --rug: #7a3f4f;
-  --desk: #5a3d2b; --desk-top: #6e4a33; --desk-leg: #48301f; --cork: #8a6a45; --shadow: rgba(0,0,0,.35);
-  --glow: rgba(255, 210, 120, .22); --steam: #e6e6e6;
+  --wall: #232633; --sill: #2d3140; --desk-far: #6b4a33; --desk-near: #4a3222; --desk-edge: #33231a;
+  --floor: #16181e; --steam: #d8d8d8; --shadow: rgba(0,0,0,.4);
 }
 .scene-wrap { max-width: 1100px; margin: 0 auto; }
 .scene-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -137,21 +135,28 @@ svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; str
   background: var(--wall); box-shadow: 0 10px 30px var(--shadow);
 }
 .scene svg { display: block; width: 100%; height: auto; }
-.scene svg text { stroke: none; paint-order: normal; }
+.scene svg { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .scene svg [hidden] { display: none; }   /* the hidden attribute does nothing on SVG by default */
+
+/* city (colors set per time of day from JS) */
+#city .bldg.far { fill: var(--c-far); } #city .bldg.mid { fill: var(--c-mid); } #city .bldg.near { fill: var(--c-near); }
+#city .side.mid { fill: var(--c-mid-side); } #city .side.near { fill: var(--c-near-side); }
+#city .win { fill: var(--c-win); opacity: var(--c-win-op); }
+#city .win.lit { fill: var(--c-win-lit); opacity: var(--c-lit-op); }
+
 #monitor { cursor: pointer; outline: none; }
 #monitor .screen-glow { transition: opacity .2s; opacity: 0; }
-#monitor:hover .screen-glow, #monitor:focus-visible .screen-glow { opacity: 1; }
+#monitor:hover .screen-glow, #monitor:focus-visible .screen-glow { opacity: .9; }
 #monitor:focus-visible .bezel { stroke: #9fd3ff; stroke-width: 3; }
 .open-hint { opacity: 0; transition: opacity .2s; }
 #monitor:hover .open-hint, #monitor:focus-visible .open-hint { opacity: 1; }
 .bubble {
-  position: absolute; max-width: 34%; transform: translate(-18%, -100%);
+  position: absolute; max-width: 34%; transform: translate(-88%, -100%);
   background: #fff; color: #191919; border-radius: 14px; padding: 9px 12px; font-size: 13px; line-height: 1.35;
-  box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0,0,0,.22); pointer-events: none;
 }
 .bubble::after {
-  content: ""; position: absolute; left: 18%; bottom: -9px; border: 9px solid transparent;
+  content: ""; position: absolute; right: 9%; bottom: -9px; border: 9px solid transparent;
   border-top-color: #fff; border-bottom: 0;
 }
 .bubble small { display: block; color: #666; margin-top: 2px; }
@@ -161,26 +166,31 @@ svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; str
 .hint kbd { font: inherit; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }
 
 /* animations (off for reduced motion) */
-@keyframes type-l { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@keyframes type-r { 0%,100% { transform: translateY(-3px); } 50% { transform: translateY(0); } }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes type { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes mouse { 0%,100% { transform: translate(0,0); } 30% { transform: translate(3px,-1px); } 60% { transform: translate(-2px,1px); } }
 @keyframes steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateY(-14px); } }
 @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(1.5px); } }
 @keyframes zz { 0% { opacity: 0; transform: translate(0,0) scale(.8); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(14px,-26px) scale(1.15); } }
 @keyframes cursor { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
 @keyframes sweat { 0%,100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(3px); opacity: 1; } }
-.hand-l { animation: type-l .32s ease-in-out infinite; transform-box: fill-box; }
-.hand-r { animation: type-r .32s ease-in-out infinite; transform-box: fill-box; }
-.eye { animation: blink 4.5s infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pump { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes scratch { 0%,100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@keyframes beacon { 0%,70%,100% { opacity: .15; } 80%,90% { opacity: 1; } }
+.typing { animation: type .34s ease-in-out infinite; }
+.mouse-hand { animation: mouse 2.2s ease-in-out infinite; }
 .steam path { animation: steam 2.6s ease-out infinite; }
 .steam path:nth-child(2) { animation-delay: .9s; } .steam path:nth-child(3) { animation-delay: 1.7s; }
-.head { animation: bob 1.3s ease-in-out infinite; }
+.head { animation: bob 1.4s ease-in-out infinite; }
 .cursor { animation: cursor 1s steps(1) infinite; }
 .zz text { animation: zz 2.4s ease-out infinite; } .zz text:nth-child(2) { animation-delay: .8s; } .zz text:nth-child(3) { animation-delay: 1.6s; }
 .sweat { animation: sweat 1.6s ease-in-out infinite; }
-.asleep .hand-l, .asleep .hand-r, .asleep .head { animation: none; }
+.pump { animation: pump .7s ease-in-out infinite; }
+.scratch { animation: scratch .45s ease-in-out infinite; }
+.beacon { animation: beacon 2s infinite; }
+#trader.asleep .head { animation: none; transform: translate(4px, 8px) rotate(18deg); transform-origin: 390px 296px; }
+#trader.asleep .typing, #trader.asleep .mouse-hand { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .hand-l, .hand-r, .eye, .steam path, .head, .cursor, .zz text, .sweat { animation: none !important; }
+  .typing, .mouse-hand, .steam path, .head, .cursor, .zz text, .sweat, .pump, .scratch, .beacon { animation: none !important; }
 }
 
 /* dashboard sheet */
@@ -205,181 +215,171 @@ svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; str
       <button id="theme-desk" title="Toggle light/dark">◐</button>
     </div>
     <div class="scene" id="scene">
-      <svg viewBox="0 0 800 500" role="img" aria-labelledby="scene-title">
-        <title id="scene-title">A trader at his desk. Click his computer to open the dashboard.</title>
+      <svg viewBox="0 0 800 520" role="img" aria-labelledby="scene-title">
+        <title id="scene-title">A trader at his desk in a high-rise office, seen from behind, looking out over the city. Click his computer to open the dashboard.</title>
         <defs>
-          <linearGradient id="sky-day" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#d9f0ff"/></linearGradient>
-          <linearGradient id="sky-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5ca5"/><stop offset="1" stop-color="#f6a57a"/></linearGradient>
-          <linearGradient id="sky-night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1530"/><stop offset="1" stop-color="#26305a"/></linearGradient>
-          <radialGradient id="lamp-light" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#ffe7a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/></radialGradient>
-          <clipPath id="screen-clip"><rect x="452" y="166" width="246" height="132" rx="4"/></clipPath>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop id="sky-top" offset="0" stop-color="#6fb8f2"/><stop id="sky-bot" offset="1" stop-color="#d4ecff"/></linearGradient>
+          <linearGradient id="glass-sheen" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/>
+            <stop offset=".47" stop-color="#fff" stop-opacity=".12"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+            <stop offset=".62" stop-color="#fff" stop-opacity=".06"/><stop offset=".66" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="desk-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--desk-far)"/><stop offset="1" stop-color="var(--desk-near)"/></linearGradient>
+          <linearGradient id="window-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--win-light)" stop-opacity=".45"/><stop offset="1" stop-color="var(--win-light)" stop-opacity="0"/></linearGradient>
+          <radialGradient id="hair-g" cx=".42" cy=".28" r=".8"><stop offset="0" stop-color="var(--hair-hi)"/><stop offset="1" stop-color="var(--hair)"/></radialGradient>
+          <radialGradient id="hoodie-g" cx=".5" cy=".1" r=".95"><stop offset="0" stop-color="var(--hoodie-hi)"/><stop offset="1" stop-color="var(--hoodie)"/></radialGradient>
+          <linearGradient id="chair-g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#17191e"/><stop offset=".5" stop-color="#3a3f49"/><stop offset="1" stop-color="#17191e"/></linearGradient>
+          <linearGradient id="bezel-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c313a"/><stop offset="1" stop-color="var(--bezel)"/></linearGradient>
+          <radialGradient id="screen-spill" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6cc4ff" stop-opacity=".32"/><stop offset="1" stop-color="#6cc4ff" stop-opacity="0"/></radialGradient>
+          <filter id="soft-shadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".3"/></filter>
+          <clipPath id="win-clip"><rect x="40" y="24" width="720" height="292"/></clipPath>
+          <clipPath id="screen-clip"><rect x="350" y="160" width="280" height="148" rx="3"/></clipPath>
         </defs>
 
-        <!-- room -->
-        <rect width="800" height="400" fill="var(--wall)"/>
-        <rect y="360" width="800" height="40" fill="var(--wall-2)"/>
-        <rect y="400" width="800" height="100" fill="var(--floor)"/>
-        <rect y="400" width="800" height="6" fill="var(--floor-2)"/>
-        <ellipse cx="420" cy="462" rx="300" ry="26" fill="var(--rug)" opacity=".55"/>
+        <rect width="800" height="520" fill="var(--wall)"/>
 
-        <!-- window (sky follows your local time) -->
-        <g id="window">
-          <rect x="52" y="52" width="186" height="158" rx="8" fill="#fff" opacity=".9"/>
-          <rect id="sky" x="62" y="62" width="166" height="138" rx="4" fill="url(#sky-day)"/>
-          <circle id="sun" cx="190" cy="100" r="16" fill="#ffd84a"/>
-          <g id="moon" hidden><circle cx="190" cy="98" r="14" fill="#f4f1d6"/><circle cx="197" cy="93" r="12" fill="#1a2447"/></g>
-          <g id="stars" hidden fill="#fff">
-            <circle cx="90" cy="84" r="1.6"/><circle cx="130" cy="110" r="1.2"/><circle cx="160" cy="76" r="1.4"/>
-            <circle cx="105" cy="140" r="1.1"/><circle cx="150" cy="160" r="1.5"/><circle cx="208" cy="150" r="1.2"/>
+        <!-- floor-to-ceiling window onto the city -->
+        <g clip-path="url(#win-clip)">
+          <rect x="40" y="24" width="720" height="292" fill="url(#sky)"/>
+          <g id="stars" fill="#fff">
+            <circle cx="90" cy="50" r="1.3"/><circle cx="160" cy="84" r="1"/><circle cx="230" cy="40" r="1.5"/><circle cx="330" cy="70" r="1.1"/>
+            <circle cx="420" cy="44" r="1.4"/><circle cx="500" cy="92" r="1"/><circle cx="575" cy="56" r="1.2"/><circle cx="700" cy="110" r="1.1"/>
+            <circle cx="120" cy="120" r="1"/><circle cx="740" cy="46" r="1.3"/>
           </g>
-          <path d="M70 190 q25 -26 50 0 q20 -18 44 0 q22 -22 56 0 V200 H70 Z" fill="#7cc49a" opacity=".85"/>
-          <rect x="143" y="62" width="4" height="138" fill="#fff"/><rect x="62" y="129" width="166" height="4" fill="#fff"/>
+          <circle id="sun" cx="640" cy="78" r="22" fill="#ffe27a"/>
+          <g id="moon"><circle cx="640" cy="78" r="17" fill="#f4f1d6"/><circle id="moon-cut" cx="649" cy="72" r="14" fill="#060a1c"/></g>
+          <g id="city"></g>
+          <rect x="40" y="24" width="720" height="292" fill="url(#glass-sheen)"/>
         </g>
+        <rect x="34" y="18" width="732" height="304" fill="none" stroke="var(--frame)" stroke-width="12"/>
+        <rect x="274" y="24" width="8" height="292" fill="var(--frame)"/>
+        <rect x="518" y="24" width="8" height="292" fill="var(--frame)"/>
 
-        <!-- wall clock -->
-        <g transform="translate(372 92)">
-          <circle r="30" fill="#fff" stroke="#2b2f36" stroke-width="4"/>
-          <g stroke="#2b2f36" stroke-width="2">
-            <line y1="-24" y2="-20"/><line x1="24" x2="20"/><line y1="24" y2="20"/><line x1="-24" x2="-20"/>
+        <!-- sticky notes on the glass (live limits) -->
+        <g transform="translate(58 232) rotate(-3)"><rect width="62" height="58" fill="var(--note-1)"/>
+          <text x="31" y="20" text-anchor="middle" font-size="7.5" fill="#5a4a1a">TRADES</text>
+          <text id="note-trades" x="31" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2f10">–</text></g>
+        <g transform="translate(128 236) rotate(2)"><rect width="62" height="58" fill="var(--note-2)"/>
+          <text x="31" y="20" text-anchor="middle" font-size="7.5" fill="#6a2b40">EXPOSURE</text>
+          <text id="note-exposure" x="31" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="#4a1a2b">–</text></g>
+        <g transform="translate(198 232) rotate(-1)"><rect width="62" height="58" fill="var(--note-3)"/>
+          <text x="31" y="20" text-anchor="middle" font-size="7.5" fill="#1f5a33">NEXT RUN</text>
+          <text id="note-next" x="31" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#123a20">–</text></g>
+
+        <!-- sill, desk in perspective, floor -->
+        <rect x="20" y="316" width="760" height="14" fill="var(--sill)"/>
+        <polygon points="70,330 730,330 790,432 10,432" fill="url(#desk-top)"/>
+        <polygon points="70,330 730,330 752,368 48,368" fill="url(#window-light)"/>
+        <polygon points="10,432 790,432 790,446 10,446" fill="var(--desk-edge)"/>
+        <rect y="446" width="800" height="74" fill="var(--floor)"/>
+        <ellipse cx="490" cy="352" rx="200" ry="28" fill="url(#screen-spill)"/>
+
+        <!-- desk things -->
+        <g transform="translate(140 336)">
+          <g class="steam" fill="none" stroke="var(--steam)" stroke-width="2.2" stroke-linecap="round" opacity=".8">
+            <path d="M6 -6 q-5 -7 0 -14"/><path d="M12 -6 q5 -7 0 -14"/><path d="M18 -6 q-5 -7 0 -14"/>
           </g>
-          <line id="clock-h" y2="-13" stroke="#2b2f36" stroke-width="4" stroke-linecap="round"/>
-          <line id="clock-m" y2="-20" stroke="#2b2f36" stroke-width="2.5" stroke-linecap="round"/>
-          <circle r="3" fill="#e8574a"/>
+          <ellipse cx="12" cy="26" rx="15" ry="4" fill="#000" opacity=".18"/>
+          <rect width="24" height="26" rx="4" fill="#e8574a"/><ellipse cx="12" cy="1" rx="12" ry="3" fill="#b83c31"/>
+          <path d="M24 6 q9 0 9 7 q0 7 -9 7" fill="none" stroke="#e8574a" stroke-width="3.5"/>
         </g>
-
-        <!-- cork board with sticky notes (live limits) -->
-        <g>
-          <rect x="452" y="34" width="290" height="104" rx="6" fill="var(--cork)"/>
-          <rect x="452" y="34" width="290" height="104" rx="6" fill="none" stroke="#7a5532" stroke-width="5"/>
-          <g transform="translate(468 46) rotate(-3)"><rect width="80" height="72" fill="var(--note-1)"/><circle cx="40" cy="5" r="4" fill="#e8574a"/>
-            <text x="40" y="28" text-anchor="middle" font-size="11" fill="#5a4a1a">TRADES</text>
-            <text id="note-trades" x="40" y="52" text-anchor="middle" font-size="18" font-weight="700" fill="#3b2f10">–</text></g>
-          <g transform="translate(560 44) rotate(2)"><rect width="80" height="72" fill="var(--note-2)"/><circle cx="40" cy="5" r="4" fill="#4f6bd8"/>
-            <text x="40" y="28" text-anchor="middle" font-size="11" fill="#6a2b40">EXPOSURE</text>
-            <text id="note-exposure" x="40" y="52" text-anchor="middle" font-size="16" font-weight="700" fill="#4a1a2b">–</text></g>
-          <g transform="translate(652 47) rotate(-2)"><rect width="80" height="72" fill="var(--note-3)"/><circle cx="40" cy="5" r="4" fill="#3d9a5b"/>
-            <text x="40" y="28" text-anchor="middle" font-size="11" fill="#1f5a33">NEXT RUN</text>
-            <text id="note-next" x="40" y="52" text-anchor="middle" font-size="16" font-weight="700" fill="#123a20">–</text></g>
+        <polygon points="196,372 268,366 280,404 204,410" fill="#f7f4ec"/>
+        <g stroke="#c9c2b2" stroke-width="1"><line x1="206" y1="380" x2="266" y2="375"/><line x1="208" y1="388" x2="270" y2="383"/><line x1="210" y1="396" x2="273" y2="391"/></g>
+        <g transform="translate(676 262)">
+          <path d="M20 60 C 4 30, 2 12, 12 0 C 16 22, 24 34, 22 60 Z" fill="#3d9a5b"/>
+          <path d="M24 60 C 40 32, 46 14, 38 -2 C 32 20, 26 36, 24 60 Z" fill="#2f7d48"/>
+          <path d="M22 60 C 18 34, 22 14, 28 -8 C 30 18, 28 40, 22 60 Z" fill="#46ad67"/>
+          <polygon points="4,58 42,58 38,88 8,88" fill="#c56a43"/><rect x="2" y="55" width="42" height="7" rx="2" fill="#a9572f"/>
         </g>
-
-        <!-- plant -->
-        <g transform="translate(78 318)">
-          <path d="M30 0 C 0 -40, -10 -60, 8 -80 C 14 -50, 28 -40, 30 0 Z" fill="var(--plant)"/>
-          <path d="M34 0 C 60 -36, 70 -64, 56 -86 C 46 -56, 34 -40, 34 0 Z" fill="var(--plant)" opacity=".85"/>
-          <path d="M32 0 C 28 -40, 34 -70, 44 -96 C 46 -60, 40 -30, 32 0 Z" fill="#2f7d48"/>
-          <path d="M6 0 H58 L52 82 H12 Z" fill="var(--pot)"/><rect x="2" y="-4" width="60" height="12" rx="3" fill="#b45d39"/>
+        <g transform="translate(616 338)">
+          <rect width="58" height="26" rx="5" fill="#1d2128"/>
+          <text id="desk-clock" x="29" y="18" text-anchor="middle" font-size="13" font-weight="700" fill="#7dffb0" font-family="ui-monospace, Menlo, monospace">--:--</text>
         </g>
-
-        <!-- chair -->
-        <g fill="var(--chair)">
-          <rect x="232" y="236" width="22" height="118" rx="10"/>
-          <rect x="236" y="334" width="118" height="16" rx="8"/>
-          <rect x="288" y="350" width="10" height="48" />
-          <rect x="250" y="396" width="86" height="8" rx="4"/>
-          <circle cx="254" cy="410" r="7"/><circle cx="332" cy="410" r="7"/>
-        </g>
-
-        <!-- desk -->
-        <rect x="356" y="326" width="420" height="16" rx="3" fill="var(--desk-top)"/>
-        <rect x="356" y="342" width="420" height="12" fill="var(--desk)"/>
-        <rect x="372" y="354" width="14" height="74" fill="var(--desk-leg)"/>
-        <rect x="746" y="354" width="14" height="74" fill="var(--desk-leg)"/>
-        <rect x="600" y="354" width="150" height="56" rx="4" fill="var(--desk)"/>
-        <rect x="660" y="376" width="30" height="5" rx="2" fill="var(--desk-leg)"/>
-
-        <!-- desk lamp -->
-        <g>
-          <path d="M700 168 L770 168 L800 330 L670 330 Z" fill="url(#lamp-light)" id="lamp-glow"/>
-          <rect x="738" y="318" width="40" height="8" rx="3" fill="#3b3f47"/>
-          <path d="M756 318 L742 240 L722 190" fill="none" stroke="#3b3f47" stroke-width="6" stroke-linecap="round"/>
-          <path d="M700 196 L738 174 L746 196 Z" fill="var(--lamp)"/>
-        </g>
-
-        <!-- mug -->
-        <g transform="translate(712 296)">
-          <g class="steam" fill="none" stroke="var(--steam)" stroke-width="2.5" stroke-linecap="round" opacity=".8">
-            <path d="M6 -6 q-5 -7 0 -14"/><path d="M13 -6 q5 -7 0 -14"/><path d="M20 -6 q-5 -7 0 -14"/>
-          </g>
-          <rect width="28" height="30" rx="4" fill="var(--mug)"/>
-          <path d="M28 7 q10 0 10 8 q0 8 -10 8" fill="none" stroke="var(--mug)" stroke-width="4"/>
-        </g>
+        <polygon points="385,354 565,354 576,376 374,376" fill="#d9dde3"/>
+        <g stroke="#b9bec7" stroke-width="1.2"><line x1="388" y1="360" x2="562" y2="360"/><line x1="384" y1="366" x2="567" y2="366"/><line x1="381" y1="371" x2="570" y2="371"/></g>
 
         <!-- MONITOR (click to open the dashboard) -->
         <g id="monitor" role="button" tabindex="0" aria-label="Open the trading dashboard">
-          <rect class="screen-glow" x="430" y="146" width="290" height="174" rx="18" fill="#9fd3ff" opacity="0" style="filter: blur(10px)"/>
-          <rect x="563" y="308" width="24" height="16" fill="#2b2f36"/>
-          <ellipse cx="575" cy="326" rx="44" ry="5" fill="#2b2f36"/>
-          <rect class="bezel" x="442" y="156" width="266" height="152" rx="10" fill="var(--bezel)"/>
-          <rect x="452" y="166" width="246" height="132" rx="4" fill="var(--screen)"/>
+          <rect class="screen-glow" x="326" y="138" width="328" height="196" rx="18" fill="#9fd3ff" style="filter: blur(12px)"/>
+          <ellipse cx="490" cy="346" rx="50" ry="7" fill="#000" opacity=".25"/>
+          <rect x="481" y="312" width="18" height="30" fill="#1a1d23"/>
+          <ellipse cx="490" cy="343" rx="46" ry="6" fill="#262a31"/>
+          <g filter="url(#soft-shadow)">
+            <rect class="bezel" x="340" y="150" width="300" height="168" rx="8" fill="url(#bezel-g)"/>
+          </g>
+          <rect x="350" y="160" width="280" height="148" rx="3" fill="var(--screen)"/>
           <g clip-path="url(#screen-clip)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-            <text x="462" y="184" font-size="10" fill="var(--screen-dim)">PAPER ACCOUNT</text>
-            <text id="scr-equity" x="462" y="206" font-size="20" font-weight="700" fill="var(--screen-ink)">$–</text>
-            <text id="scr-delta" x="688" y="206" font-size="11" text-anchor="end" fill="var(--screen-ink)"></text>
-            <line x1="462" y1="262" x2="688" y2="262" stroke="var(--screen-dim)" stroke-width="1" opacity=".5"/>
+            <text x="358" y="178" font-size="8.5" fill="var(--screen-dim)">TOPIC</text>
+            <text id="scr-topic" x="358" y="191" font-size="9" fill="var(--screen-ink)"></text>
+            <text x="440" y="178" font-size="9" fill="var(--screen-dim)">PAPER ACCOUNT</text>
+            <text id="scr-equity" x="440" y="202" font-size="20" font-weight="700" fill="var(--screen-ink)">$–</text>
+            <text id="scr-delta" x="620" y="202" font-size="11" text-anchor="end" fill="var(--screen-ink)"></text>
+            <line x1="440" y1="262" x2="620" y2="262" stroke="var(--screen-dim)" stroke-width="1" opacity=".5"/>
             <path id="scr-spark" d="" fill="none" stroke="#5ec8ff" stroke-width="2" stroke-linejoin="round"/>
-            <text id="scr-line" x="462" y="282" font-size="10" fill="var(--screen-ink)"></text>
-            <rect class="cursor" id="scr-cursor" x="462" y="285" width="6" height="2" fill="var(--screen-ink)"/>
+            <text id="scr-line" x="440" y="284" font-size="9.5" fill="var(--screen-ink)"></text>
+            <rect class="cursor" id="scr-cursor" x="440" y="288" width="6" height="2" fill="var(--screen-ink)"/>
             <g id="scr-halt" hidden>
-              <rect x="452" y="166" width="246" height="132" fill="#2a0d10" opacity=".88"/>
-              <text x="575" y="236" text-anchor="middle" font-size="22" font-weight="700" fill="#ff8a8a">HALTED</text>
-              <text x="575" y="256" text-anchor="middle" font-size="10" fill="#ffb8b8">kill switch on</text>
+              <rect x="350" y="160" width="280" height="148" fill="#2a0d10" opacity=".9"/>
+              <text x="530" y="222" text-anchor="middle" font-size="22" font-weight="700" fill="#ff8a8a">HALTED</text>
+              <text x="530" y="242" text-anchor="middle" font-size="10" fill="#ffb8b8">kill switch on</text>
             </g>
           </g>
+          <rect x="350" y="160" width="280" height="148" rx="3" fill="url(#glass-sheen)"/>
           <g class="open-hint">
-            <rect x="522" y="128" width="106" height="22" rx="11" fill="#191919" opacity=".85"/>
-            <text x="575" y="143" text-anchor="middle" font-size="11" fill="#fff">Click to open ↗</text>
+            <rect x="437" y="124" width="106" height="22" rx="11" fill="#191919" opacity=".88"/>
+            <text x="490" y="139" text-anchor="middle" font-size="11" fill="#fff">Click to open ↗</text>
           </g>
         </g>
 
-        <!-- keyboard & mouse -->
-        <rect x="414" y="318" width="128" height="9" rx="3" fill="#d9dde3"/>
-        <rect x="418" y="320" width="120" height="3" rx="1" fill="#b9bec7"/>
-        <ellipse cx="628" cy="323" rx="11" ry="6" fill="#d9dde3"/>
-
-        <!-- THE TRADER -->
-        <g id="trader">
-          <!-- legs -->
-          <path d="M296 338 L380 344 L384 400" fill="none" stroke="var(--pants)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="396" cy="404" rx="20" ry="8" fill="#22262c"/>
-          <!-- torso (hoodie) -->
-          <path d="M270 340 C 262 300, 270 262, 300 252 L 338 252 C 356 262, 360 300, 352 340 Z" fill="var(--hoodie)"/>
-          <path d="M300 252 C 296 236, 342 236, 338 252" fill="var(--hoodie-2)"/>
-          <!-- back arm -->
-          <g class="hand-r">
-            <path d="M330 268 C 352 288, 372 304, 418 312" fill="none" stroke="var(--hoodie-2)" stroke-width="15" stroke-linecap="round"/>
-            <circle cx="424" cy="313" r="7.5" fill="var(--skin)"/>
+        <!-- THE TRADER, from behind -->
+        <g id="trader" filter="url(#soft-shadow)">
+          <!-- right arm to the mouse (behind the torso where they overlap) -->
+          <path d="M446 318 L490 356" stroke="var(--hoodie-dark)" stroke-width="21" stroke-linecap="round"/>
+          <g class="mouse-hand">
+            <path d="M490 356 L586 368" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
+            <ellipse cx="600" cy="369" rx="13" ry="8" fill="#e6e9ee"/>
+            <ellipse cx="596" cy="366" rx="9" ry="7" fill="var(--skin)"/>
           </g>
-          <!-- head -->
+          <!-- left arm typing (default pose) -->
+          <g id="arm-l-type">
+            <path d="M334 318 L304 354" stroke="var(--hoodie-dark)" stroke-width="21" stroke-linecap="round"/>
+            <path class="typing" d="M304 354 L372 362" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
+          </g>
+          <!-- torso -->
+          <path d="M316 356 C 314 332, 320 314, 340 306 C 352 301, 366 298, 380 297 L 400 297 C 414 298, 428 301, 440 306 C 460 314, 466 332, 464 356 Z" fill="url(#hoodie-g)"/>
+          <path d="M390 304 L390 356" stroke="var(--hoodie-dark)" stroke-width="1.5" opacity=".35"/>
+          <path d="M360 300 C 362 286, 418 286, 420 300 C 420 314, 360 314, 360 300 Z" fill="var(--hoodie-dark)"/>
+          <!-- head (back view) -->
           <g class="head">
-            <rect x="309" y="236" width="18" height="16" rx="6" fill="var(--skin)"/>
-            <circle cx="318" cy="210" r="33" fill="var(--skin)"/>
-            <path d="M350 214 q8 4 1 10" fill="var(--skin)" stroke="#d9a47c" stroke-width="1.5"/>
-            <path d="M286 210 C 282 176, 316 164, 340 176 C 352 182, 354 192, 352 196 C 336 186, 312 190, 300 206 C 296 214, 292 222, 288 226 Z" fill="var(--hair)"/>
-            <!-- headset -->
-            <path d="M292 200 C 290 160, 346 156, 348 192" fill="none" stroke="#2b2f36" stroke-width="5" stroke-linecap="round"/>
-            <rect x="282" y="196" width="18" height="26" rx="8" fill="#2b2f36"/>
-            <path d="M292 220 C 300 238, 318 240, 336 232" fill="none" stroke="#2b2f36" stroke-width="2.5" stroke-linecap="round"/>
-            <circle cx="338" cy="231" r="3" fill="#e8574a"/>
-            <!-- face (mood) -->
-            <g id="face-awake">
-              <ellipse class="eye" cx="338" cy="206" rx="3.2" ry="4.4" fill="#1d1d1f"/>
-              <path id="brow" d="M332 196 q6 -3 12 0" fill="none" stroke="var(--hair)" stroke-width="2.5" stroke-linecap="round"/>
-              <path id="mouth" d="M334 224 q6 4 12 0" fill="none" stroke="#7a3b2a" stroke-width="2.5" stroke-linecap="round"/>
-              <ellipse cx="330" cy="218" rx="5" ry="3" fill="#f2a18a" opacity=".55"/>
-            </g>
-            <g id="face-asleep" hidden>
-              <path d="M333 207 q5 3 10 0" fill="none" stroke="#1d1d1f" stroke-width="2.5" stroke-linecap="round"/>
-              <path d="M336 224 q5 2 9 0" fill="none" stroke="#7a3b2a" stroke-width="2.5" stroke-linecap="round"/>
-            </g>
-            <path id="sweat" class="sweat" d="M302 186 q-5 8 0 11 q5 -3 0 -11 Z" fill="#7fc8ff" hidden/>
+            <rect x="380" y="282" width="20" height="18" rx="6" fill="var(--skin-shade)"/>
+            <ellipse cx="358" cy="266" rx="6" ry="9" fill="var(--skin)"/>
+            <ellipse cx="422" cy="266" rx="6" ry="9" fill="var(--skin)"/>
+            <circle cx="390" cy="258" r="32" fill="url(#hair-g)"/>
+            <path d="M372 238 q8 -6 18 -4 M384 246 q10 -6 20 0 M370 262 q6 -4 12 -2" fill="none" stroke="var(--hair)" stroke-width="2" opacity=".6"/>
+            <path d="M362 242 A 32 32 0 0 1 418 242" fill="none" stroke="var(--rim)" stroke-width="3" stroke-linecap="round" opacity=".75"/>
+            <path d="M357 262 C 356 212, 424 212, 423 262" fill="none" stroke="#23262d" stroke-width="6" stroke-linecap="round"/>
+            <ellipse cx="355" cy="266" rx="9" ry="13" fill="#23262d"/><ellipse cx="353" cy="262" rx="3" ry="5" fill="#4a505c"/>
+            <ellipse cx="425" cy="266" rx="9" ry="13" fill="#23262d"/><ellipse cx="427" cy="262" rx="3" ry="5" fill="#4a505c"/>
+            <path d="M431 274 q10 8 6 20" fill="none" stroke="#23262d" stroke-width="3" stroke-linecap="round"/>
+            <path id="sweat" class="sweat" d="M436 232 q-5 8 0 11 q5 -3 0 -11 Z" fill="#7fc8ff" hidden/>
           </g>
-          <!-- front arm -->
-          <g class="hand-l">
-            <path d="M306 272 C 330 296, 356 312, 398 318" fill="none" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
-            <circle cx="404" cy="318" r="8" fill="var(--skin)"/>
+          <!-- left arm, happy: fist pump -->
+          <g id="arm-l-happy" hidden>
+            <path d="M336 314 L306 282" stroke="var(--hoodie-dark)" stroke-width="20" stroke-linecap="round"/>
+            <g class="pump"><path d="M306 282 L316 236" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
+              <circle cx="318" cy="228" r="10" fill="var(--skin)"/></g>
           </g>
+          <!-- left arm, worried: scratching head -->
+          <g id="arm-l-worried" hidden>
+            <path d="M336 314 L314 282" stroke="var(--hoodie-dark)" stroke-width="20" stroke-linecap="round"/>
+            <path d="M314 282 L362 238" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
+            <ellipse class="scratch" cx="368" cy="234" rx="10" ry="8" fill="var(--skin)"/>
+          </g>
+          <!-- chair back, closest to us -->
+          <rect x="324" y="334" width="132" height="200" rx="28" fill="url(#chair-g)"/>
+          <path d="M346 340 H434" stroke="#5a606d" stroke-width="3" stroke-linecap="round"/>
           <g class="zz" id="zz" hidden font-weight="800" fill="#8fa8ff" stroke="var(--wall)" stroke-width="3" paint-order="stroke">
-            <text x="352" y="180" font-size="14">z</text><text x="360" y="168" font-size="17">z</text><text x="370" y="154" font-size="20">Z</text>
+            <text x="430" y="226" font-size="14">z</text><text x="440" y="212" font-size="17">z</text><text x="452" y="196" font-size="21">Z</text>
           </g>
         </g>
       </svg>
@@ -805,17 +805,72 @@ function nextRun(sched, now = new Date()) {
   return next == null ? "tmrw " + label : label;
 }
 
-function tickRoom() {
-  const now = new Date(), h = now.getHours(), m = now.getMinutes();
-  $("clock-h").setAttribute("transform", `rotate(${(h % 12) * 30 + m / 2})`);
-  $("clock-m").setAttribute("transform", `rotate(${m * 6})`);
-  const night = h < 6 || h >= 20, dusk = !night && (h < 8 || h >= 17);
-  $("sky").setAttribute("fill", night ? "url(#sky-night)" : dusk ? "url(#sky-dusk)" : "url(#sky-day)");
-  $("sun").toggleAttribute("hidden", night);
-  $("sun").setAttribute("cy", dusk ? 150 : 100);
-  $("moon").toggleAttribute("hidden", !night);
-  $("stars").toggleAttribute("hidden", !night);
-  $("lamp-glow").setAttribute("opacity", night || dusk ? 1 : 0.35);
+/* city skyline: generated once from a fixed seed, recolored by time of day */
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function genCity() {
+  const g = $("city"), R = rng(20261214);
+  const layers = [
+    {cls: "far",  base: 300, h: [30, 115],  w: [24, 52], gap: 2,  depth: 0},
+    {cls: "mid",  base: 318, h: [70, 175],  w: [34, 70], gap: 8,  depth: 7,  win: [3, 4], step: [8, 10]},
+    {cls: "near", base: 330, h: [120, 262], w: [52, 98], gap: 26, depth: 13, win: [4, 6], step: [10, 13]},
+  ];
+  let tallest = null;
+  for (const L of layers) {
+    let x = 30 + R() * 24;
+    while (x < 772) {
+      const w = L.w[0] + R() * (L.w[1] - L.w[0]), h = L.h[0] + R() * (L.h[1] - L.h[0]), top = L.base - h;
+      if (L.depth) el("polygon", {class: `side ${L.cls}`,
+        points: `${x + w},${top} ${x + w + L.depth},${top + L.depth * 0.55} ${x + w + L.depth},${L.base} ${x + w},${L.base}`}, g);
+      el("rect", {class: `bldg ${L.cls}`, x, y: top, width: w, height: h}, g);
+      if (L.win) {
+        for (let wy = top + 8; wy < L.base - 6; wy += L.step[1])
+          for (let wx = x + 5; wx < x + w - L.win[0] - 3; wx += L.step[0])
+            el("rect", {class: R() < 0.42 ? "win lit" : "win", x: wx.toFixed(1), y: wy.toFixed(1), width: L.win[0], height: L.win[1]}, g);
+      }
+      if (L.cls === "near" && (!tallest || top < tallest.top)) tallest = {x: x + w / 2, top};
+      x += w + L.gap * (0.5 + R());
+    }
+  }
+  if (tallest) {
+    el("line", {x1: tallest.x, x2: tallest.x, y1: tallest.top, y2: tallest.top - 26, stroke: "var(--c-near)", "stroke-width": 3}, g);
+    el("circle", {class: "beacon", cx: tallest.x, cy: tallest.top - 27, r: 3, fill: "#ff4d4d"}, g);
+  }
+}
+
+const SKY = {
+  day:   {sky: ["#6fb8f2", "#d4ecff"], far: "#b4c6da", mid: "#8aa2bd", midSide: "#6d849e", near: "#62799a", nearSide: "#4b5f7b",
+          win: "#e4f1fb", winOp: .35, lit: "#e4f1fb", litOp: .35, rim: "#ffe3b0", light: "#fff3d6"},
+  dusk:  {sky: ["#3f3a78", "#f3a06b"], far: "#8a7ea0", mid: "#665c80", midSide: "#4f4766", near: "#4a4262", nearSide: "#38314c",
+          win: "#2a2540", winOp: .6, lit: "#ffd27a", litOp: .9, rim: "#ffc48a", light: "#ffcf9e"},
+  night: {sky: ["#060a1c", "#1c2752"], far: "#1f2742", mid: "#161d34", midSide: "#10162a", near: "#0f1427", nearSide: "#0a0e1d",
+          win: "#1b2238", winOp: .8, lit: "#ffd98a", litOp: 1, rim: "#8fd0ff", light: "#7f9cff"},
+};
+
+function tickRoom(now = new Date()) {
+  const h = now.getHours();
+  const phase = h < 6 || h >= 20 ? "night" : h < 8 || h >= 17 ? "dusk" : "day";
+  const P = SKY[phase], city = $("city").style, desk = $("desk").style;
+  $("sky-top").setAttribute("stop-color", P.sky[0]);
+  $("sky-bot").setAttribute("stop-color", P.sky[1]);
+  city.setProperty("--c-far", P.far); city.setProperty("--c-mid", P.mid); city.setProperty("--c-mid-side", P.midSide);
+  city.setProperty("--c-near", P.near); city.setProperty("--c-near-side", P.nearSide);
+  city.setProperty("--c-win", P.win); city.setProperty("--c-win-op", P.winOp);
+  city.setProperty("--c-win-lit", P.lit); city.setProperty("--c-lit-op", P.litOp);
+  desk.setProperty("--rim", P.rim); desk.setProperty("--win-light", P.light);
+  $("sun").toggleAttribute("hidden", phase === "night");
+  $("sun").setAttribute("cy", phase === "dusk" ? 250 : 78);
+  $("sun").setAttribute("fill", phase === "dusk" ? "#ff9a5a" : "#ffe27a");
+  $("moon").toggleAttribute("hidden", phase !== "night");
+  $("moon-cut").setAttribute("fill", P.sky[0]);
+  $("stars").toggleAttribute("hidden", phase !== "night");
+  $("desk-clock").textContent = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
   if (data) $("note-next").textContent = nextRun(data.schedule, now);
 }
 
@@ -824,21 +879,22 @@ function renderScene() {
   const pnl = s.equity == null ? null : s.equity - data.starting_cash;
   const pct = pnl == null ? 0 : pnl / data.starting_cash * 100;
   const asleep = L.kill_switch;
+  const mood = asleep ? "asleep" : pct >= 0.5 ? "happy" : pct <= -0.5 ? "worried" : "steady";
 
-  $("desk").classList.toggle("asleep", asleep);
-  $("face-awake").toggleAttribute("hidden", asleep);
-  $("face-asleep").toggleAttribute("hidden", !asleep);
+  // body language (we only see his back)
+  $("trader").classList.toggle("asleep", asleep);
+  $("arm-l-type").toggleAttribute("hidden", mood === "happy" || mood === "worried");
+  $("arm-l-happy").toggleAttribute("hidden", mood !== "happy");
+  $("arm-l-worried").toggleAttribute("hidden", mood !== "worried");
+  $("sweat").toggleAttribute("hidden", mood !== "worried");
   $("zz").toggleAttribute("hidden", !asleep);
   $("scr-halt").toggleAttribute("hidden", !asleep);
+  $("cap-mood").textContent = {asleep: "😴 asleep: kill switch on", happy: "😄 having a good day",
+                               worried: "😰 sweating it", steady: "🙂 steady"}[mood];
 
-  const mood = pct >= 0.5 ? "happy" : pct <= -0.5 ? "worried" : "steady";
-  $("mouth").setAttribute("d", {happy: "M333 222 q7 8 14 0", worried: "M334 228 q6 -5 12 0", steady: "M334 224 q6 3 12 0"}[mood]);
-  $("brow").setAttribute("d", {happy: "M332 194 q6 -5 12 0", worried: "M332 192 q6 4 12 2", steady: "M332 196 q6 -3 12 0"}[mood]);
-  $("sweat").toggleAttribute("hidden", asleep || mood !== "worried");
-  $("cap-mood").textContent = asleep ? "😴 asleep: kill switch on" :
-    {happy: "😄 having a good day", worried: "😰 sweating it", steady: "🙂 steady"}[mood];
-
-  // monitor
+  // his screen
+  const last = data.decisions[0];
+  $("scr-topic").textContent = short(data.decisions.find(d => d.topic)?.topic || "—", 13);
   $("scr-equity").textContent = usd(s.equity);
   $("scr-delta").textContent = pnl == null ? "" : `${pnl >= 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(2)}%`;
   $("scr-delta").setAttribute("fill", pnl == null || Math.abs(pnl) < 0.005 ? "var(--screen-ink)" : pnl > 0 ? "#6ee78a" : "#ff8a8a");
@@ -846,17 +902,16 @@ function renderScene() {
   if (pts.length) {
     const t0 = pts[0].ts, t1 = Math.max(data.now, pts[pts.length - 1].ts + 1);
     const vmax = Math.max(L.max_open_exposure_usd, ...pts.map(p => p.deployed)) || 1;
-    const X = (t) => 462 + (t - t0) / (t1 - t0) * 226, Y = (v) => 258 - v / vmax * 44;
-    let d = `M462,${Y(0)}`;
+    const X = (t) => 440 + (t - t0) / (t1 - t0) * 180, Y = (v) => 258 - v / vmax * 44;
+    let d = `M440,${Y(0)}`;
     pts.forEach(p => { d += ` H${X(p.ts).toFixed(1)} V${Y(p.deployed).toFixed(1)}`; });
-    $("scr-spark").setAttribute("d", d + ` H688`);
+    $("scr-spark").setAttribute("d", d + " H620");
   }
-  const last = data.decisions[0];
-  const line = last ? `${(STATUS[last.status] || [, , last.status])[2].toUpperCase()} ${last.question ? "· " + short(last.question, 26) : ""}` : "waiting for first run";
+  const line = last ? `${(STATUS[last.status] || [, , last.status])[2].toUpperCase()} ${last.question ? "· " + short(last.question, 22) : ""}` : "waiting for first run";
   $("scr-line").textContent = "> " + line;
-  $("scr-cursor").setAttribute("x", Math.min(682, 462 + ($("scr-line").getComputedTextLength?.() || 0) + 4));
+  $("scr-cursor").setAttribute("x", Math.min(614, 440 + ($("scr-line").getComputedTextLength?.() || 0) + 4));
 
-  // sticky notes
+  // sticky notes on the glass
   $("note-trades").textContent = `${L.trades_today}/${L.max_trades_per_day}`;
   $("note-exposure").textContent = `$${Math.round(L.exposure)}/$${Math.round(L.max_open_exposure_usd)}`;
   $("note-next").textContent = nextRun(data.schedule);
@@ -869,8 +924,8 @@ function renderScene() {
     const small = document.createElement("small");
     small.textContent = ago(last.ts) + (last.topic ? ` · topic: ${last.topic}` : "");
     b.appendChild(small);
-    b.style.left = (300 / 800 * 100) + "%";
-    b.style.top = (166 / 500 * 100) + "%";
+    b.style.left = (316 / 800 * 100) + "%";
+    b.style.top = (206 / 520 * 100) + "%";
   } else b.hidden = true;
 
   $("cap-equity").textContent = usd(s.equity);
@@ -896,7 +951,7 @@ $("monitor").addEventListener("click", openDash);
 $("monitor").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDash(); } });
 $("back").addEventListener("click", closeDash);
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("dash").hidden) closeDash(); });
-tickRoom(); setInterval(tickRoom, 30000);
+genCity(); tickRoom(); setInterval(tickRoom, 30000);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
 
 load();
