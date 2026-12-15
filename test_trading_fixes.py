@@ -97,6 +97,26 @@ def test_client_constructs_without_private_key(env):
     assert not hasattr(pm, "_init_approvals")   # on-chain approval code removed
 
 
+def test_usdc_balance_is_a_read_only_eth_call(env):
+    pm, _ = env
+    pm.get_address_for_private_key = lambda: "0x" + "Ab" * 20  # no key involved
+    sent = {}
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return {"jsonrpc": "2.0", "id": 1, "result": hex(12_340_000)}
+
+    def fake_post(url, json, timeout):
+        sent.update(json)
+        return Resp()
+
+    assert pm.get_usdc_balance(post=fake_post) == 12.34
+    assert sent["method"] == "eth_call"                    # a read, never a transaction
+    call = sent["params"][0]
+    assert call["to"] == pm.usdc_address
+    assert call["data"] == "0x70a08231" + "0" * 24 + "ab" * 20   # balanceOf(address)
+
+
 # --- orders go through Guard + PaperBroker ---------------------------------
 
 def test_market_order_buys_chosen_outcome_via_guard(env):
