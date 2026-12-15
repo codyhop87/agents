@@ -47,7 +47,7 @@ This code is free and publicly available under MIT License open source license (
 
 # Getting started
 
-This repo is inteded for use with Python 3.9
+This repo is intended for use with Python 3.11 or 3.12
 
 1. Clone the repository
 
@@ -59,7 +59,7 @@ This repo is inteded for use with Python 3.9
 2. Create the virtual environment
 
    ```
-   virtualenv --python=python3.9 .venv
+   python3.12 -m venv .venv
    ```
 
 3. Activate the virtual environment

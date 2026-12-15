@@ -15,6 +15,7 @@ from agents.connectors.chroma import PolymarketRAG as Chroma
 from agents.utils.objects import SimpleEvent, SimpleMarket
 from agents.application.prompts import Prompter
 from agents.polymarket.polymarket import Polymarket
+from agents.utils.trading import TradeDecision, parse_best_trade
 
 def retain_keys(data, keys_to_retain):
     if isinstance(data, dict):
@@ -29,7 +30,7 @@ def retain_keys(data, keys_to_retain):
         return data
 
 class Executor:
-    def __init__(self, default_model='gpt-3.5-turbo-16k') -> None:
+    def __init__(self, default_model='gpt-3.5-turbo-16k', polymarket: Polymarket | None = None) -> None:
         load_dotenv()
         max_token_model = {'gpt-3.5-turbo-16k':15000, 'gpt-4-1106-preview':95000}
         self.token_limit = max_token_model.get(default_model)
@@ -41,7 +42,7 @@ class Executor:
         )
         self.gamma = Gamma()
         self.chroma = Chroma()
-        self.polymarket = Polymarket()
+        self.polymarket = polymarket or Polymarket()
 
     def get_llm_response(self, user_input: str) -> str:
         system_message = SystemMessage(content=str(self.prompter.market_analyst()))
@@ -181,12 +182,18 @@ class Executor:
         print()
         return content
 
-    def format_trade_prompt_for_execution(self, best_trade: str) -> float:
-        data = best_trade.split(",")
-        # price = re.findall("\d+\.\d+", data[0])[0]
-        size = re.findall("\d+\.\d+", data[1])[0]
-        usdc_balance = self.polymarket.get_usdc_balance()
-        return float(size) * usdc_balance
+    def format_trade_prompt_for_execution(
+        self, best_trade: str, outcomes, balance: float | None = None
+    ) -> "tuple[TradeDecision, float]":
+        """Parse the LLM's trade into (decision incl. chosen outcome, amount in USD).
+
+        USD amount = decision.size_fraction * balance. balance defaults to the
+        paper broker's cash so this works without a wallet.
+        """
+        decision = parse_best_trade(best_trade, outcomes)
+        if balance is None:
+            balance = self.polymarket.guard.broker.cash
+        return decision, decision.size_fraction * balance
 
     def source_best_market_to_create(self, filtered_markets) -> str:
         prompt = self.prompter.create_new_market(filtered_markets)

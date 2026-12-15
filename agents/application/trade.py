@@ -1,15 +1,26 @@
 from agents.application.executor import Executor as Agent
 from agents.polymarket.gamma import GammaMarketClient as Gamma
 from agents.polymarket.polymarket import Polymarket
+from guardrails import Refused, run_bounded
 
+import ast
 import shutil
 
 
 class Trader:
-    def __init__(self):
-        self.polymarket = Polymarket()
-        self.gamma = Gamma()
-        self.agent = Agent()
+    def __init__(self, polymarket=None, agent=None, gamma=None):
+        self.polymarket = polymarket or Polymarket()
+        self.gamma = gamma or Gamma()
+        # Share one Polymarket (and therefore one Guard / PaperBroker) with the agent.
+        self.agent = agent or Agent(polymarket=self.polymarket)
+
+    @property
+    def decision_log(self):
+        return self.polymarket.guard.decision_log
+
+    def _log(self, status: str, **fields) -> None:
+        if self.decision_log:
+            self.decision_log.write(status, **fields)
 
     def pre_trade_logic(self) -> None:
         self.clear_local_dbs()
@@ -24,25 +35,42 @@ class Trader:
         except:
             pass
 
-    def one_best_trade(self) -> None:
+    def one_best_trade(self, attempts: int = 3, delay: float = 5.0):
         """
 
         one_best_trade is a strategy that evaluates all events, markets, and orderbooks
 
         leverages all available information sources accessible to the autonomous agent
 
-        then executes that trade without any human intervention
+        then places that trade with the paper broker, subject to Guard's risk limits.
+
+        Transient failures are retried at most `attempts` times (no recursion);
+        risk refusals are never retried. Every outcome lands in the decision log.
 
         """
         try:
+            return run_bounded(self._one_best_trade_attempt, attempts, delay)
+        except Refused as e:
+            print(f"Trade refused by guard: {e}")  # Guard already logged it
+        except RuntimeError as e:
+            self._log("gave_up", reason=str(e), attempts=attempts)
+            print(f"Giving up: {e}")
+        return None
+
+    def _one_best_trade_attempt(self):
+        stage = "start"
+        ctx: dict = {}
+        try:
             self.pre_trade_logic()
 
+            stage = "events"
             events = self.polymarket.get_all_tradeable_events()
             print(f"1. FOUND {len(events)} EVENTS")
 
             filtered_events = self.agent.filter_events_with_rag(events)
             print(f"2. FILTERED {len(filtered_events)} EVENTS")
 
+            stage = "markets"
             markets = self.agent.map_filtered_events_to_markets(filtered_events)
             print()
             print(f"3. FOUND {len(markets)} MARKETS")
@@ -50,19 +78,45 @@ class Trader:
             print()
             filtered_markets = self.agent.filter_markets(markets)
             print(f"4. FILTERED {len(filtered_markets)} MARKETS")
+            if not filtered_markets:
+                raise ValueError("no markets left after filtering")
 
             market = filtered_markets[0]
+            metadata = market[0].dict()["metadata"]
+            ctx = {"market_id": metadata.get("id"), "question": metadata.get("question")}
+
+            stage = "llm"
             best_trade = self.agent.source_best_trade(market)
+            ctx["llm_output"] = best_trade
             print(f"5. CALCULATED TRADE {best_trade}")
 
-            amount = self.agent.format_trade_prompt_for_execution(best_trade)
-            # Please refer to TOS before uncommenting: polymarket.com/tos
-            # trade = self.polymarket.execute_market_order(market, amount)
-            # print(f"6. TRADED {trade}")
+            stage = "parse"
+            outcomes = ast.literal_eval(metadata["outcomes"])
+            decision, amount = self.agent.format_trade_prompt_for_execution(
+                best_trade, outcomes
+            )
+            ctx.update(llm_price=decision.price, size_fraction=decision.size_fraction,
+                       side=decision.side, outcome=decision.outcome)
 
+            if decision.side != "BUY":
+                # Paper broker holds no inventory to sell; a decision, not an error.
+                self._log("skipped", reason="SELL not supported by paper broker", **ctx)
+                print("6. SKIPPED: SELL not supported by paper broker")
+                return None
+
+            stage = "order"
+            # Paper trade only: Guard clamps size and enforces limits, then logs.
+            trade = self.polymarket.execute_market_order(
+                market, amount, decision.outcome, context=ctx
+            )
+            print(f"6. PAPER TRADED {trade}")
+            return trade
+        except Refused:
+            raise  # already logged by Guard; must not be retried
         except Exception as e:
-            print(f"Error {e} \n \n Retrying")
-            self.one_best_trade()
+            self._log("error", stage=stage, error=f"{type(e).__name__}: {e}", **ctx)
+            print(f"Error at {stage}: {e}")
+            raise
 
     def maintain_positions(self):
         pass

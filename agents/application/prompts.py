@@ -169,8 +169,9 @@ class Prompter:
 
         Given your prediction, respond with a genius trade in the format:
         `
+            outcome:'exactly one of {outcomes}, the outcome you are buying',
             price:'price_on_the_orderbook',
-            size:'percentage_of_total_funds',
+            size:'fraction_of_total_funds_between_0_and_1',
             side: BUY or SELL,
         `
 
@@ -179,6 +180,7 @@ class Prompter:
         Example response:
 
         RESPONSE```
+            outcome:{outcomes[0] if outcomes else 'Yes'},
             price:0.5,
             size:0.1,
             side:BUY,

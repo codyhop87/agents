@@ -1,0 +1,201 @@
+"""Tests for: bounded retry, outcome-aware orders, read-only client,
+paper routing through Guard, and JSONL decision logging. No network, no keys."""
+import json
+
+import pytest
+
+from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
+from agents.utils.trading import (
+    parse_best_trade,
+    price_for_outcome,
+    token_id_for_outcome,
+)
+from agents.polymarket.polymarket import Polymarket
+from agents.application.trade import Trader
+
+META = {
+    "id": 42,
+    "question": "Will it rain?",
+    "outcomes": "['Yes', 'No']",
+    "outcome_prices": "['0.30', '0.70']",
+    "clob_token_ids": "['TOKEN_YES', 'TOKEN_NO']",
+}
+
+
+class FakeDoc:
+    def __init__(self, metadata):
+        self.metadata = metadata
+
+    def dict(self):
+        return {"metadata": self.metadata, "page_content": "desc"}
+
+
+MARKET = (FakeDoc(META), 0.9)  # shape returned by Executor.filter_markets
+
+
+def read_log(path):
+    with open(path) as f:
+        return [json.loads(line) for line in f]
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("POLYGON_WALLET_PRIVATE_KEY", raising=False)
+    log = tmp_path / "decisions.jsonl"
+    guard = Guard(
+        PaperBroker(log_path=str(tmp_path / "paper.jsonl")),
+        Limits(),
+        decision_log=DecisionLog(str(log)),
+    )
+    return Polymarket(guard=guard), log
+
+
+# --- parsing / outcome selection -------------------------------------------
+
+def test_parse_picks_llm_outcome_case_insensitively():
+    d = parse_best_trade("outcome: yes,\n price:0.35,\n size:0.1,\n side:BUY,", ["Yes", "No"])
+    assert (d.outcome, d.price, d.size_fraction, d.side) == ("Yes", 0.35, 0.1, "BUY")
+
+
+@pytest.mark.parametrize("text", [
+    "price:0.5, size:0.1, side:BUY,",                  # no outcome at all
+    "outcome:Maybe, price:0.5, size:0.1, side:BUY,",   # not a market outcome
+    "outcome:Yes, size:0.1, side:BUY,",                # no price
+    "outcome:Yes, price:0.5, size:5, side:BUY,",       # size not a fraction
+])
+def test_parse_refuses_to_guess(text):
+    with pytest.raises(ValueError):
+        parse_best_trade(text, ["Yes", "No"])
+
+
+def test_token_and_price_follow_chosen_outcome():
+    # Old code always used clob_token_ids[1] ("No") regardless of the LLM.
+    assert token_id_for_outcome(META, "Yes") == "TOKEN_YES"
+    assert token_id_for_outcome(META, "no") == "TOKEN_NO"
+    assert price_for_outcome(META, "Yes") == 0.30
+
+
+# --- read-only client ------------------------------------------------------
+
+def test_client_constructs_without_private_key(env):
+    pm, _ = env
+    assert pm.read_only
+    assert pm.client.creds is None          # Level 0: cannot sign or post orders
+    with pytest.raises(RuntimeError, match="read-only"):
+        pm.get_usdc_balance()
+    with pytest.raises(RuntimeError, match="read-only"):
+        pm.build_order("TOKEN_YES", 1.0)
+
+
+# --- orders go through Guard + PaperBroker ---------------------------------
+
+def test_market_order_buys_chosen_outcome_via_guard(env):
+    pm, log = env
+    fill = pm.execute_market_order(MARKET, 1000, "Yes")
+    assert fill["token"] == "TOKEN_YES" and fill["price"] == 0.30
+    assert fill["usd"] == Limits().max_trade_usd          # clamped by Guard
+    (rec,) = read_log(log)
+    assert rec["status"] == "filled" and rec["outcome"] == "Yes"
+    assert rec["requested_usd"] == 1000 and rec["question"] == "Will it rain?"
+
+
+def test_execute_order_is_paper_and_buy_only(env):
+    pm, _ = env
+    assert pm.execute_order(0.5, 4, "BUY", "TOKEN_NO")["usd"] == 2.0
+    with pytest.raises(ValueError):
+        pm.execute_order(0.5, 4, "SELL", "TOKEN_NO")
+
+
+def test_guard_logs_refusals(env, tmp_path):
+    pm, log = env
+    (tmp_path / "KILL").touch()
+    with pytest.raises(Refused):
+        pm.execute_market_order(MARKET, 1, "No")
+    (rec,) = read_log(log)
+    assert rec["status"] == "refused" and rec["reason"] == "kill switch present"
+    assert rec["token"] == "TOKEN_NO"
+
+
+# --- Trader.one_best_trade -------------------------------------------------
+
+class FakeAgent:
+    """Stands in for Executor: no LLM, no Chroma."""
+
+    def __init__(self, pm, llm_output="outcome:Yes,\nprice:0.3,\nsize:0.5,\nside:BUY,",
+                 fail=None):
+        self.pm, self.llm_output, self.fail, self.calls = pm, llm_output, fail, 0
+
+    def filter_events_with_rag(self, events):
+        return events
+
+    def map_filtered_events_to_markets(self, events):
+        return [META]
+
+    def filter_markets(self, markets):
+        return [MARKET]
+
+    def source_best_trade(self, market):
+        self.calls += 1
+        if self.fail:
+            raise self.fail
+        return self.llm_output
+
+    def format_trade_prompt_for_execution(self, best_trade, outcomes):
+        d = parse_best_trade(best_trade, outcomes)
+        return d, d.size_fraction * self.pm.guard.broker.cash
+
+
+def make_trader(pm, **kw):
+    pm.get_all_tradeable_events = lambda: ["event"]
+    agent = FakeAgent(pm, **kw)
+    t = Trader(polymarket=pm, agent=agent, gamma=object())
+    return t, agent
+
+
+def test_one_best_trade_paper_fills_llm_outcome_and_logs(env):
+    pm, log = env
+    t, _ = make_trader(pm)
+    fill = t.one_best_trade(delay=0)
+    assert fill["token"] == "TOKEN_YES"
+    (rec,) = read_log(log)
+    assert rec["status"] == "filled" and rec["outcome"] == "Yes"
+    assert rec["llm_output"].startswith("outcome:Yes")
+    assert rec["requested_usd"] == 50.0      # 0.5 * $100 paper cash, pre-clamp
+
+
+def test_one_best_trade_retry_is_bounded(env):
+    pm, log = env
+    t, agent = make_trader(pm, fail=ConnectionError("api down"))
+    assert t.one_best_trade(attempts=3, delay=0) is None   # no RecursionError
+    assert agent.calls == 3
+    statuses = [r["status"] for r in read_log(log)]
+    assert statuses == ["error", "error", "error", "gave_up"]
+
+
+def test_one_best_trade_never_retries_a_refusal(env, tmp_path):
+    pm, log = env
+    (tmp_path / "KILL").touch()
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(attempts=3, delay=0) is None
+    assert agent.calls == 1
+    assert [r["status"] for r in read_log(log)] == ["refused"]
+
+
+def test_one_best_trade_logs_unparseable_llm_output(env):
+    pm, log = env
+    t, _ = make_trader(pm, llm_output="price:0.5, size:0.1, side:BUY,")  # no outcome
+    assert t.one_best_trade(attempts=2, delay=0) is None
+    recs = read_log(log)
+    assert [r["status"] for r in recs] == ["error", "error", "gave_up"]
+    assert recs[0]["stage"] == "parse"
+    assert pm.guard.broker.positions == {}   # nothing bought on a guess
+
+
+def test_one_best_trade_skips_sell(env):
+    pm, log = env
+    t, _ = make_trader(pm, llm_output="outcome:No, price:0.7, size:0.1, side:SELL,")
+    assert t.one_best_trade(delay=0) is None
+    (rec,) = read_log(log)
+    assert rec["status"] == "skipped" and rec["outcome"] == "No"
+    assert pm.guard.broker.positions == {}

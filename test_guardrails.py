@@ -1,0 +1,89 @@
+import json, os, tempfile, pytest
+from guardrails import Guard, PaperBroker, Limits, Refused, run_bounded
+
+
+def make(**kw):
+    d = tempfile.mkdtemp()
+    os.chdir(d)
+    return Guard(PaperBroker(log_path=os.path.join(d, "t.jsonl")), Limits(**kw))
+
+
+def test_clamps_llm_size():
+    g = make()
+    assert g.place("t", 1000, 0.5)["usd"] == 5.0   # LLM asked for $1000
+
+
+def test_exposure_cap():
+    g = make(max_trade_usd=10, max_open_exposure_usd=20)
+    g.place("a", 10, 0.5); g.place("b", 10, 0.5)
+    with pytest.raises(Refused):
+        g.place("c", 10, 0.5)
+
+
+def test_trade_cap_and_price_range():
+    g = make(max_trades_per_day=1)
+    g.place("a", 1, 0.5)
+    with pytest.raises(Refused):
+        g.place("a", 1, 0.5)
+    with pytest.raises(Refused):
+        make().place("a", 1, 1.0)
+
+
+def test_kill_switch():
+    g = make()
+    open("KILL", "w").close()
+    with pytest.raises(Refused):
+        g.place("a", 1, 0.5)
+
+
+def test_bounded_retry_stops():
+    calls = []
+    def boom():
+        calls.append(1); raise ValueError("x")
+    with pytest.raises(RuntimeError):
+        run_bounded(boom, attempts=3, delay=0)
+    assert len(calls) == 3
+
+
+# --- state survives restarts -----------------------------------------------
+
+def test_restart_restores_cash_positions_and_daily_count():
+    g = make(max_trades_per_day=2, max_trade_usd=10)
+    path = g.broker.log_path
+    g.place("a", 10, 0.5)
+    g.place("a", 4, 0.5)
+
+    b2 = PaperBroker(log_path=path)                    # simulated new process
+    assert b2.cash == 86.0
+    assert b2.positions == {"a": (28.0, 14.0)}
+    g2 = Guard(b2, Limits(max_trades_per_day=2, max_trade_usd=10))
+    assert g2.trades_today == 2
+    with pytest.raises(Refused, match="daily trade cap"):
+        g2.place("b", 1, 0.5)
+
+
+def test_restart_counts_exposure_from_previous_runs():
+    g = make(max_trade_usd=10, max_open_exposure_usd=15)
+    g.place("a", 10, 0.5)
+    g2 = Guard(PaperBroker(log_path=g.broker.log_path),
+               Limits(max_trade_usd=10, max_open_exposure_usd=15))
+    with pytest.raises(Refused, match="exposure"):
+        g2.place("b", 10, 0.5)
+
+
+def test_old_fills_do_not_count_toward_today():
+    g = make(max_trades_per_day=1)
+    rec = {"ts": 0, "side": "BUY", "token": "a", "usd": 1.0, "price": 0.5, "shares": 2.0}
+    with open(g.broker.log_path, "w") as f:
+        f.write(json.dumps(rec) + "\n")                # a fill from 1970
+    g2 = Guard(PaperBroker(log_path=g.broker.log_path), Limits(max_trades_per_day=1))
+    assert g2.trades_today == 0 and g2.broker.cash == 99.0
+    g2.place("a", 1, 0.5)
+
+
+def test_corrupt_trade_log_fails_closed():
+    g = make()
+    with open(g.broker.log_path, "w") as f:
+        f.write('{"ts": 1, "side": "BU\n')               # truncated write
+    with pytest.raises(ValueError, match="corrupt"):
+        PaperBroker(log_path=g.broker.log_path)

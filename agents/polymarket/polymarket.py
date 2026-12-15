@@ -20,21 +20,25 @@ from py_clob_client.constants import AMOY, POLYGON
 from py_order_utils.builders import OrderBuilder
 from py_order_utils.model import OrderData
 from py_order_utils.signer import Signer
-from py_clob_client.clob_types import (
-    OrderArgs,
-    MarketOrderArgs,
-    OrderType,
-    OrderBookSummary,
-)
+from py_clob_client.clob_types import OrderBookSummary
 from py_clob_client.order_builder.constants import BUY
 
 from agents.utils.objects import SimpleMarket, SimpleEvent
+from agents.utils.trading import price_for_outcome, token_id_for_outcome
+from guardrails import DecisionLog, Guard, PaperBroker
 
 load_dotenv()
 
 
 class Polymarket:
-    def __init__(self) -> None:
+    """Read-only market data client. Orders are paper-only, via Guard.
+
+    No private key is needed. If POLYGON_WALLET_PRIVATE_KEY happens to be set it
+    is used only for read-only wallet queries (address, USDC balance); nothing
+    in this class posts an order to the exchange.
+    """
+
+    def __init__(self, guard: Guard | None = None) -> None:
         self.gamma_url = "https://gamma-api.polymarket.com"
         self.gamma_markets_endpoint = self.gamma_url + "/markets"
         self.gamma_events_endpoint = self.gamma_url + "/events"
@@ -43,7 +47,7 @@ class Polymarket:
         self.clob_auth_endpoint = self.clob_url + "/auth/api-key"
 
         self.chain_id = 137  # POLYGON
-        self.private_key = os.getenv("POLYGON_WALLET_PRIVATE_KEY")
+        self.private_key = os.getenv("POLYGON_WALLET_PRIVATE_KEY") or None
         self.polygon_rpc = "https://polygon-rpc.com"
         self.w3 = Web3(Web3.HTTPProvider(self.polygon_rpc))
 
@@ -66,20 +70,30 @@ class Polymarket:
             address=self.ctf_address, abi=self.erc1155_set_approval
         )
 
-        self._init_api_keys()
-        self._init_approvals(False)
+        # Public (Level 0) CLOB client: prices, order books, markets. No key,
+        # no API credentials, so it cannot place or cancel orders.
+        self.client = ClobClient(self.clob_url, chain_id=self.chain_id)
 
-    def _init_api_keys(self) -> None:
-        self.client = ClobClient(
-            self.clob_url, key=self.private_key, chain_id=self.chain_id
+        # Every order goes through risk limits into a paper broker.
+        self.guard = guard or Guard(
+            PaperBroker(log_path=os.getenv("PAPER_TRADES_LOG", "paper_trades.jsonl")),
+            decision_log=DecisionLog(os.getenv("DECISIONS_LOG", "decisions.jsonl")),
         )
-        self.credentials = self.client.create_or_derive_api_creds()
-        self.client.set_api_creds(self.credentials)
-        # print(self.credentials)
+
+    @property
+    def read_only(self) -> bool:
+        return not self.private_key
+
+    def _require_key(self, what: str) -> None:
+        if self.read_only:
+            raise RuntimeError(
+                f"{what} needs POLYGON_WALLET_PRIVATE_KEY; client is read-only"
+            )
 
     def _init_approvals(self, run: bool = False) -> None:
         if not run:
             return
+        self._require_key("on-chain approvals")
 
         priv_key = self.private_key
         pub_key = self.get_address_for_private_key()
@@ -298,10 +312,11 @@ class Polymarket:
     def get_orderbook(self, token_id: str) -> OrderBookSummary:
         return self.client.get_order_book(token_id)
 
-    def get_orderbook_price(self, token_id: str) -> float:
-        return float(self.client.get_price(token_id))
+    def get_orderbook_price(self, token_id: str, side: str = "BUY") -> float:
+        return float(self.client.get_price(token_id, side)["price"])
 
     def get_address_for_private_key(self):
+        self._require_key("wallet address")
         account = self.w3.eth.account.from_key(str(self.private_key))
         return account.address
 
@@ -313,6 +328,7 @@ class Polymarket:
         side: str = "BUY",
         expiration: str = "0",  # timestamp after which order expires
     ):
+        self._require_key("order signing")
         signer = Signer(self.private_key)
         builder = OrderBuilder(self.exchange_address, self.chain_id, signer)
 
@@ -333,23 +349,29 @@ class Polymarket:
         order = builder.build_signed_order(order_data)
         return order
 
-    def execute_order(self, price, size, side, token_id) -> str:
-        return self.client.create_and_post_order(
-            OrderArgs(price=price, size=size, side=side, token_id=token_id)
+    def execute_order(
+        self, price, size, side, token_id, context: dict | None = None
+    ) -> dict:
+        """Limit-style order, paper only: buys `size` shares at `price` via Guard."""
+        if str(side).upper() != "BUY":
+            raise ValueError("paper broker only supports BUY orders")
+        return self.guard.place(
+            token_id, float(price) * float(size), float(price), context=context
         )
 
-    def execute_market_order(self, market, amount) -> str:
-        token_id = ast.literal_eval(market[0].dict()["metadata"]["clob_token_ids"])[1]
-        order_args = MarketOrderArgs(
-            token_id=token_id,
-            amount=amount,
-        )
-        signed_order = self.client.create_market_order(order_args)
-        print("Execute market order... signed_order ", signed_order)
-        resp = self.client.post_order(signed_order, orderType=OrderType.FOK)
-        print(resp)
-        print("Done!")
-        return resp
+    def execute_market_order(
+        self, market, amount: float, outcome: str, context: dict | None = None
+    ) -> dict:
+        """Paper-buy `amount` USD of the outcome the LLM chose, via Guard.
+
+        `market` is the (Document, score) pair returned by Executor.filter_markets.
+        """
+        metadata = market[0].dict()["metadata"]
+        token_id = token_id_for_outcome(metadata, outcome)
+        price = price_for_outcome(metadata, outcome)
+        ctx = {"market_id": metadata.get("id"), "question": metadata.get("question"),
+               "outcome": outcome, **(context or {})}
+        return self.guard.place(token_id, float(amount), price, context=ctx)
 
     def get_usdc_balance(self) -> float:
         balance_res = self.usdc.functions.balanceOf(
