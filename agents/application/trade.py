@@ -1,6 +1,7 @@
 from agents.application.executor import Executor as Agent
 from agents.polymarket.gamma import GammaMarketClient as Gamma
 from agents.polymarket.polymarket import Polymarket
+from agents.application.strategy import DEFAULT_TOPICS, current_topic, strategy_settings  # noqa: F401
 from agents.application.portfolio import (
     apply_exit_rules,
     gamma_market_for_token,
@@ -12,40 +13,7 @@ from agents.utils.trading import (max_days_to_resolve, opposite_buy, resolves_in
 from guardrails import Refused, run_bounded
 
 import ast
-import os
 import shutil
-import time
-
-DEFAULT_TOPICS = ["politics", "geopolitics", "economy and finance", "crypto",
-                  "technology and AI", "sports", "science", "culture and entertainment"]
-
-
-def _env_float(name: str, default: float) -> float:
-    raw = (os.getenv(name) or "").strip()
-    if not raw:
-        return default
-    val = float(raw)  # a typo raises: fail closed
-    if val <= 0:
-        raise ValueError(f"{name} must be positive, got {raw}")
-    return val
-
-
-def strategy_settings() -> dict:
-    """Trade-selection rules (not risk limits; those live in guardrails.Limits).
-
-    min_entry_price: only consider markets whose outcomes are all priced in
-        [min, 1-min]. Long shots below ~5% were where the LLM kept claiming
-        10x the market's odds.
-    max_edge_ratio / max_edge_abs: skip a trade when the LLM's probability is
-        more than ratio x the market price, or more than abs away from it. Real
-        mispricings that large are rare; an LLM that confident usually isn't.
-    min_edge: buy only if the LLM's probability beats the market price by at
-        least this much (covers the spread); otherwise there's nothing to gain.
-    """
-    return {"min_entry_price": _env_float("MIN_ENTRY_PRICE", 0.05),
-            "min_edge": _env_float("MIN_EDGE", 0.02),
-            "max_edge_ratio": _env_float("MAX_EDGE_RATIO", 3.0),
-            "max_edge_abs": _env_float("MAX_EDGE_ABS", 0.25)}
 
 
 def no_edge(llm_prob: float, market_price: float, s: dict) -> str | None:
@@ -65,16 +33,6 @@ def implausible_edge(llm_prob: float, market_price: float, s: dict) -> str | Non
         return (f"LLM estimate {llm_prob:.3f} is more than {s['max_edge_abs']:g} "
                 f"from the market price {market_price:.3f}")
     return None
-
-
-def current_topic(now: float | None = None) -> str:
-    """Topic for this run. Changes every 2 hours (the schedule's cadence), so
-    successive runs search different parts of the market. PAPER_TOPICS in .env
-    (comma-separated) overrides the list."""
-    topics = [t.strip() for t in (os.getenv("PAPER_TOPICS") or "").split(",") if t.strip()]
-    topics = topics or DEFAULT_TOPICS
-    slot = int((time.time() if now is None else now) // 7200)
-    return topics[slot % len(topics)]
 
 
 class Trader:

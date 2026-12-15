@@ -698,3 +698,23 @@ def test_event_fetch_asks_only_for_events_ending_soon(env, monkeypatch):
     monkeypatch.setenv("MAX_DAYS_TO_RESOLVE", "off")
     seen.clear(); pm.get_all_events()
     assert "end_date_max" not in seen[0]
+
+
+# --- station rooms: what the dashboard shows about upcoming runs --------------
+
+def test_upcoming_runs_follow_schedule_and_topic_rotation():
+    from agents.application.strategy import current_topic, upcoming_runs
+    now = datetime(2026, 12, 14, 21, 30).timestamp()                 # local time
+    runs = upcoming_runs([8, 20, 22], now, count=4)
+    assert [datetime.fromtimestamp(r["ts"]).strftime("%d %H") for r in runs] == \
+        ["14 22", "15 08", "15 20", "15 22"]
+    assert all(r["topic"] == current_topic(r["ts"]) for r in runs)
+    assert upcoming_runs([], now) == []                              # not installed
+
+
+def test_dashboard_state_includes_search_rules(dash):
+    client, _, _ = dash
+    s = client.get("/api/state").json()
+    assert s["strategy"]["max_days_to_resolve"] == 30
+    assert s["strategy"]["min_edge"] == 0.02
+    assert "upcoming" in s["schedule"]
