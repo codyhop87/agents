@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper trading dashboard</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-1-track: #cce3fd;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --up-text: #006c10; --down-text: #b42324;
+  --wash: rgba(11,11,11,0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-1-track: #0e3d7e;
+    --up-text: #53c556; --down-text: #f07a7b; --wash: rgba(255,255,255,0.05);
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --series-1: #338ced; --series-1-track: #0e3d7e;
+  --up-text: #53c556; --down-text: #f07a7b; --wash: rgba(255,255,255,0.05);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  min-height: 100vh; background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 24px clamp(16px, 3vw, 40px) 48px;
+}
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+.spacer { flex: 1; }
+button {
+  font: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; cursor: pointer;
+}
+button:hover { background: var(--wash); }
+button:disabled { opacity: .5; cursor: default; }
+button.danger { border-color: var(--critical); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+.grid { display: grid; gap: 16px; margin-bottom: 16px; }
+.top { grid-template-columns: minmax(260px, 1.1fr) 2fr; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { .top, .two { grid-template-columns: 1fr; } }
+
+.label { color: var(--text-secondary); font-size: 13px; }
+.hero { font-size: 52px; font-weight: 600; line-height: 1.1; margin: 4px 0; }
+.tile-value { font-size: 24px; font-weight: 600; margin-top: 2px; }
+.delta { font-size: 13px; font-weight: 500; }
+.up { color: var(--up-text); } .down { color: var(--down-text); } .flat { color: var(--text-secondary); }
+
+.meter { margin: 10px 0 14px; }
+.meter-head { display: flex; justify-content: space-between; font-size: 13px; }
+.meter-head b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.track { height: 8px; border-radius: 999px; background: var(--series-1-track); margin-top: 6px; overflow: hidden; }
+.fill { height: 100%; border-radius: 999px; background: var(--series-1); }
+.fill.warn { background: var(--warning); } .fill.full { background: var(--critical); }
+.meter-note { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.chip i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center;
+          font-size: 10px; font-weight: 700; color: #fff; }
+.chip.good i { background: var(--good); } .chip.warning i { background: var(--warning); color: #0b0b0b; }
+.chip.serious i { background: var(--serious); } .chip.critical i { background: var(--critical); }
+.chip.neutral i { background: var(--text-secondary); }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 500; color: var(--text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+td { padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; color: var(--text-secondary); }
+.q { max-width: 420px; }
+.muted { color: var(--text-secondary); }
+.scroll { max-height: 520px; overflow: auto; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.filters button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+.sell { display: flex; gap: 4px; justify-content: flex-end; }
+.sell button { padding: 3px 8px; font-size: 12px; }
+.link { background: none; border: none; color: var(--text-secondary); text-decoration: underline; padding: 0; font-size: 12px; }
+
+svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+.tick { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* halo in the surface color so reference lines pass behind text */
+svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
+.chart-wrap { position: relative; }
+.tooltip {
+  position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2;
+}
+.tooltip b { font-weight: 600; }
+.empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Paper trading</h1>
+    <span class="badge">Paper only · no real orders</span>
+    <span id="kill-chip"></span>
+    <span class="spacer"></span>
+    <span class="label" id="updated"></span>
+    <button id="refresh">Refresh</button>
+    <button id="kill"></button>
+    <button id="theme" title="Toggle light/dark">◐</button>
+  </header>
+
+  <div class="grid top">
+    <div class="card">
+      <div class="label">Equity</div>
+      <div class="hero" id="equity">–</div>
+      <div class="delta" id="equity-delta"></div>
+      <div class="tiles" style="margin-top:18px">
+        <div><div class="label">Cash</div><div class="tile-value" id="cash">–</div></div>
+        <div><div class="label">Open positions</div><div class="tile-value" id="npos">–</div></div>
+        <div><div class="label">Unrealized P&amp;L</div><div class="tile-value" id="unreal">–</div></div>
+        <div><div class="label">Realized P&amp;L</div><div class="tile-value" id="real">–</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Guardrails</h2>
+      <p class="sub" id="rules"></p>
+      <div id="meters"></div>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="card">
+      <h2>Capital deployed over time</h2>
+      <p class="sub">Open cost basis after each fill, sell and settlement</p>
+      <div class="chart-wrap" id="deployed-chart"></div>
+    </div>
+    <div class="card">
+      <h2>Exposure by market</h2>
+      <p class="sub">Open cost basis per market, all outcomes combined</p>
+      <div class="chart-wrap" id="market-chart"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <h2>Open positions</h2>
+    <p class="sub">Prices from Polymarket, refreshed every 20 seconds. Sells are paper only and go through the guard.</p>
+    <div id="positions"></div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <h2>Decisions</h2>
+    <p class="sub">Every decision the agent and the guard made, newest first</p>
+    <div class="filters" id="filters"></div>
+    <div class="scroll" id="decisions"></div>
+  </div>
+
+  <div class="card">
+    <h2>Trade log</h2>
+    <p class="sub">Paper fills, sells and settlements</p>
+    <div class="scroll" id="trades"></div>
+  </div>
+
+  <div class="tooltip card" id="toast"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const usd = (x, d = 2) => x == null ? "n/a" : (x < 0 ? "−$" : "$") + Math.abs(x).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const signed = (x) => x == null ? "n/a" : (x > 0 ? "+" : x < 0 ? "−" : "") + "$" + Math.abs(x).toFixed(2);
+const cls = (x) => x == null || Math.abs(x) < 0.005 ? "flat" : x > 0 ? "up" : "down";
+const arrow = (x) => x == null || Math.abs(x) < 0.005 ? "" : x > 0 ? "▲ " : "▼ ";
+const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+const price = (p) => p == null ? "n/a" : p < 0.1 ? p.toFixed(4) : p.toFixed(3);
+const short = (s, n) => !s ? "" : s.length > n ? s.slice(0, n - 1) + "…" : s;
+const SVG = "http://www.w3.org/2000/svg";
+
+const STATUS = {
+  filled:      ["good", "✓", "Filled"],
+  sold:        ["neutral", "↘", "Sold"],
+  settled:     ["neutral", "◆", "Settled"],
+  refused:     ["warning", "!", "Refused"],
+  skipped:     ["neutral", "–", "Skipped"],
+  error:       ["serious", "×", "Error"],
+  gave_up:     ["critical", "×", "Gave up"],
+  kill_switch: ["warning", "■", "Kill switch"],
+  corrupt:     ["critical", "?", "Unreadable"],
+};
+const chip = (status) => {
+  const [k, icon, label] = STATUS[status] || ["neutral", "·", status];
+  return `<span class="chip ${k}"><i aria-hidden="true">${icon}</i>${esc(label)}</span>`;
+};
+
+let data = null, filter = "all", busy = false;
+
+async function load() {
+  if (busy) return;
+  try {
+    const r = await fetch("/api/state");
+    if (!r.ok) throw new Error(await r.text());
+    data = await r.json();
+    render();
+    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    $("updated").textContent = "Refresh failed: " + e.message;
+  }
+}
+
+function render() {
+  const s = data.summary, L = data.limits;
+  const pnl = s.equity == null ? null : s.equity - data.starting_cash;
+  $("equity").textContent = usd(s.equity);
+  $("equity-delta").innerHTML = s.equity == null ? `<span class="flat">Some positions unpriced</span>` :
+    `<span class="${cls(pnl)}">${arrow(pnl)}${signed(pnl)} (${(pnl / data.starting_cash * 100).toFixed(2)}%)</span> <span class="muted">vs ${usd(data.starting_cash, 0)} start</span>`;
+  $("cash").textContent = usd(s.cash);
+  $("npos").textContent = s.open_positions;
+  $("unreal").innerHTML = `<span class="${cls(s.unrealized_pnl)}">${arrow(s.unrealized_pnl)}${signed(s.unrealized_pnl)}</span>`;
+  $("real").innerHTML = `<span class="${cls(s.realized_pnl)}">${arrow(s.realized_pnl)}${signed(s.realized_pnl)}</span>`;
+
+  $("kill-chip").innerHTML = L.kill_switch ? chip("kill_switch").replace("Kill switch", "Halted: kill switch on") : "";
+  $("kill").textContent = L.kill_switch ? "Resume trading" : "Halt trading";
+  $("kill").className = L.kill_switch ? "" : "danger";
+
+  const rules = [`Max ${usd(L.max_trade_usd, 0)} per trade`, `${usd(L.max_market_exposure_usd, 0)} per market`];
+  if (L.stop_loss_pct != null) rules.push(`stop-loss at −${L.stop_loss_pct * 100}%`);
+  if (L.take_profit_price != null) rules.push(`take-profit at ${L.take_profit_price}`);
+  $("rules").textContent = rules.join(" · ");
+  $("meters").innerHTML = [
+    meter("Trades today", L.trades_today, L.max_trades_per_day, (v) => String(v), "Sells don't count. Resets at midnight."),
+    meter("Open exposure", L.exposure, L.max_open_exposure_usd, (v) => usd(v), "Frees up when positions are sold or settle."),
+    meter("Realized loss today", L.realized_loss_today, L.max_daily_loss_usd, (v) => usd(v), "New buys stop when this reaches the cap."),
+  ].join("");
+
+  drawDeployed();
+  drawMarkets();
+  renderPositions();
+  renderDecisions();
+  renderTrades();
+}
+
+function meter(name, v, max, fmt, note) {
+  const pct = Math.min(100, max ? v / max * 100 : 0);
+  const state = pct >= 99.99 ? "full" : pct >= 80 ? "warn" : "";
+  const flag = state === "full" ? ` <span class="chip critical"><i aria-hidden="true">!</i>At cap</span>` :
+               state === "warn" ? ` <span class="chip warning"><i aria-hidden="true">!</i>Near cap</span>` : "";
+  return `<div class="meter"><div class="meter-head"><span>${esc(name)}${flag}</span><b>${fmt(v)} / ${fmt(max)}</b></div>
+    <div class="track" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${v}">
+    <div class="fill ${state}" style="width:${pct}%"></div></div><div class="meter-note">${esc(note)}</div></div>`;
+}
+
+/* ---------- charts ---------- */
+function el(tag, attrs, parent) {
+  const n = document.createElementNS(SVG, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function tooltip(wrap) {
+  let t = wrap.querySelector(".tooltip");
+  if (!t) { t = document.createElement("div"); t.className = "tooltip"; wrap.appendChild(t); }
+  return {
+    show(html, x, y) {
+      t.innerHTML = html; t.style.display = "block";
+      const w = t.offsetWidth, W = wrap.clientWidth;
+      t.style.left = Math.max(0, Math.min(W - w, x + 12)) + "px";
+      t.style.top = Math.max(0, y - t.offsetHeight - 10) + "px";
+    },
+    hide() { t.style.display = "none"; },
+  };
+}
+function niceMax(v) {
+  const step = v <= 10 ? 2 : v <= 30 ? 5 : v <= 60 ? 10 : 20;
+  return { max: Math.ceil(v / step) * step, step };
+}
+
+function drawDeployed() {
+  const wrap = $("deployed-chart");
+  wrap.innerHTML = "";
+  const pts = data.deployed_series;
+  if (!pts.length) { wrap.innerHTML = `<div class="empty">No trades yet</div>`; return; }
+  const cap = data.limits.max_open_exposure_usd;
+  const W = wrap.clientWidth || 500, H = 240, m = {l: 44, r: 16, t: 16, b: 28};
+  const t0 = pts[0].ts - 60, t1 = Math.max(data.now, pts[pts.length - 1].ts + 60);
+  const {max, step} = niceMax(Math.max(cap, ...pts.map(p => p.deployed)) * 1.08);
+  const x = (t) => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
+  const y = (v) => m.t + (1 - v / max) * (H - m.t - m.b);
+  const svg = el("svg", {width: W, height: H, role: "img",
+    "aria-label": `Capital deployed over time, now ${usd(pts[pts.length - 1].deployed)} of a ${usd(cap, 0)} cap`}, wrap);
+
+  for (let v = 0; v <= max; v += step) {
+    el("line", {x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1}, svg);
+    el("text", {x: m.l - 8, y: y(v) + 4, "text-anchor": "end", class: "tick"}, svg).textContent = "$" + v;
+  }
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const t = t0 + (t1 - t0) * i / ticks;
+    el("text", {x: x(t), y: H - 8, "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle", class: "tick"}, svg)
+      .textContent = new Date(t * 1000).toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"});
+  }
+
+  // step path: 0 before the first trade, held flat until now
+  let path = `M${x(t0)},${y(0)}`;
+  pts.forEach(p => { path += ` H${x(p.ts)} V${y(p.deployed)}`; });
+  path += ` H${x(t1)}`;
+  el("path", {d: path + ` V${y(0)} H${x(t0)} Z`, fill: "var(--series-1)", "fill-opacity": 0.1, stroke: "none"}, svg);
+
+  // reference line: cap (over the area, under the data line)
+  el("line", {x1: m.l, x2: W - m.r, y1: y(cap), y2: y(cap), stroke: "var(--text-secondary)", "stroke-width": 1.5, "stroke-dasharray": "6 4"}, svg);
+  el("text", {x: W - m.r, y: y(cap) - 6, "text-anchor": "end", class: "tick"}, svg).textContent = `Exposure cap ${usd(cap, 0)}`;
+
+  el("path", {d: path, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+  const last = pts[pts.length - 1];
+  el("circle", {cx: x(t1), cy: y(last.deployed), r: 5, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2}, svg);
+
+  // crosshair + tooltip
+  const tip = tooltip(wrap);
+  const cross = el("line", {y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden"}, svg);
+  const dot = el("circle", {r: 5, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden"}, svg);
+  const hit = el("rect", {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent"}, svg);
+  hit.addEventListener("mousemove", (e) => {
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
+    const t = t0 + (mx - m.l) / (W - m.l - m.r) * (t1 - t0);
+    let cur = null;
+    for (const p of pts) if (p.ts <= t) cur = p;
+    const v = cur ? cur.deployed : 0;
+    cross.setAttribute("x1", mx); cross.setAttribute("x2", mx); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", mx); dot.setAttribute("cy", y(v)); dot.setAttribute("visibility", "visible");
+    tip.show(`<div class="muted">${when(t)}</div><b>${usd(v)}</b> deployed${cur ? ` · after ${cur.side.toLowerCase()}` : ""}`, mx, y(v));
+  });
+  hit.addEventListener("mouseleave", () => { tip.hide(); cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+}
+
+function drawMarkets() {
+  const wrap = $("market-chart");
+  wrap.innerHTML = "";
+  const rows = data.per_market;
+  if (!rows.length) { wrap.innerHTML = `<div class="empty">No open positions</div>`; return; }
+  const cap = data.limits.max_market_exposure_usd;
+  const W = wrap.clientWidth || 500, band = 44, m = {l: 8, r: 56, t: 8, b: 26};
+  const H = m.t + m.b + band * rows.length;
+  const {max, step} = niceMax(Math.max(cap, ...rows.map(r => r.cost)) * 1.1);
+  const x = (v) => m.l + v / max * (W - m.l - m.r);
+  const svg = el("svg", {width: W, height: H, role: "img", "aria-label": "Open cost basis by market"}, wrap);
+  for (let v = 0; v <= max; v += step) {
+    el("line", {x1: x(v), x2: x(v), y1: m.t, y2: H - m.b, stroke: v === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1}, svg);
+    el("text", {x: x(v), y: H - 8, "text-anchor": "middle", class: "tick"}, svg).textContent = "$" + v;
+  }
+  const tip = tooltip(wrap);
+  const barH = 16, onTop = [];
+  rows.forEach((r, i) => {
+    const top = m.t + i * band;
+    onTop.push(el("text", {x: m.l + 4, y: top + 13, fill: "var(--text-primary)"}, svg));
+    onTop[onTop.length - 1].textContent = short(r.question || r.market_id, Math.floor((W - 80) / 6.5));
+    const by = top + 20, w = Math.max(1, x(r.cost) - x(0)), rad = Math.min(4, w);
+    // square at the baseline, 4px rounded data-end
+    el("path", {d: `M${x(0)},${by} H${x(0) + w - rad} Q${x(0) + w},${by} ${x(0) + w},${by + rad} V${by + barH - rad} Q${x(0) + w},${by + barH} ${x(0) + w - rad},${by + barH} H${x(0)} Z`,
+                fill: "var(--series-1)"}, svg);
+    el("text", {x: x(0) + w + 6, y: by + 12, class: "tick"}, svg).textContent = usd(r.cost);
+    const hit = el("rect", {x: 0, y: top, width: W, height: band, fill: "transparent"}, svg);
+    onTop.push(hit);
+    hit.addEventListener("mousemove", (e) => {
+      const b = svg.getBoundingClientRect();
+      const over = r.cost > cap + 1e-9 ? ` · <b>${usd(r.cost - cap)} over cap</b>` : "";
+      tip.show(`<div>${esc(r.question || r.market_id)}</div><b>${usd(r.cost)}</b> open cost of ${usd(cap, 0)} cap${over}`, e.clientX - b.left, top + 10);
+    });
+    hit.addEventListener("mouseleave", () => tip.hide());
+  });
+  el("line", {x1: x(cap), x2: x(cap), y1: m.t, y2: H - m.b, stroke: "var(--text-secondary)", "stroke-width": 1.5, "stroke-dasharray": "6 4"}, svg);
+  el("text", {x: x(cap) + 4, y: H - m.b - 4, class: "tick"}, svg).textContent = `Per-market cap ${usd(cap, 0)}`;
+  onTop.forEach(n => svg.appendChild(n));   // labels (with halo) and hover targets above the cap line
+}
+
+/* ---------- tables ---------- */
+function renderPositions() {
+  const rows = data.positions;
+  if (!rows.length) { $("positions").innerHTML = `<div class="empty">No open positions</div>`; return; }
+  $("positions").innerHTML = `<table><thead><tr><th>Market</th><th>Outcome</th><th class="num">Shares</th>
+    <th class="num">Avg price</th><th class="num">Now</th><th class="num">Cost</th><th class="num">Value</th>
+    <th class="num">P&amp;L</th><th>Ends</th><th class="num">Sell</th></tr></thead><tbody>${rows.map(p => `
+    <tr><td class="q">${esc(p.question || p.token.slice(0, 16) + "…")}</td><td>${esc(p.outcome ?? "?")}</td>
+    <td class="num">${p.shares.toFixed(1)}</td><td class="num">${price(p.avg_price)}</td><td class="num">${price(p.price)}</td>
+    <td class="num">${usd(p.cost)}</td><td class="num">${usd(p.value)}</td>
+    <td class="num"><span class="${cls(p.pnl)}">${arrow(p.pnl)}${signed(p.pnl)}</span></td>
+    <td class="muted">${p.end ? new Date(p.end).toLocaleDateString() : "?"}${p.closed ? " (closed)" : ""}</td>
+    <td class="num"><div class="sell">${[0.25, 0.5, 1].map(f =>
+      `<button data-token="${esc(p.token)}" data-frac="${f}" ${p.closed || p.price == null ? "disabled" : ""}>${f === 1 ? "All" : f * 100 + "%"}</button>`).join("")}</div></td></tr>`).join("")}
+    </tbody></table>`;
+  $("positions").querySelectorAll("button[data-token]").forEach(b => b.addEventListener("click", () => sell(b.dataset.token, +b.dataset.frac)));
+}
+
+function decisionSummary(d) {
+  const q = d.question ? esc(short(d.question, 70)) + (d.outcome ? ` <span class="muted">[${esc(d.outcome)}]</span>` : "") : "";
+  const bits = [];
+  if (d.status === "filled") bits.push(`bought ${usd(d.fill.usd)} at ${price(d.fill.price)}` + (d.requested_usd > d.fill.usd + 1e-9 ? ` <span class="muted">(asked ${usd(d.requested_usd)})</span>` : ""));
+  if (d.status === "sold") bits.push(`sold ${d.fill.shares.toFixed(1)} sh at ${price(d.fill.price)} · P&L ${signed(d.fill.pnl)} · ${esc(d.exit_reason)}`);
+  if (d.status === "settled") bits.push(`paid ${usd(d.payout)} · P&L ${signed(d.pnl)}`);
+  if (d.status === "kill_switch") bits.push(d.on ? "turned on" : "turned off");
+  if (d.reason) bits.push(esc(d.reason));
+  if (d.error) bits.push(`${esc(d.stage)}: ${esc(short(d.error, 140))}`);
+  if (d.status === "skipped" && d.candidates) bits.push(`candidates ${esc(d.candidates.join(", "))}`);
+  return (q ? q + "<br>" : "") + `<span class="muted">${bits.join(" · ")}</span>`;
+}
+
+function renderDecisions() {
+  const counts = {};
+  data.decisions.forEach(d => counts[d.status] = (counts[d.status] || 0) + 1);
+  $("filters").innerHTML = [["all", `All ${data.decisions.length}`], ...Object.keys(counts).map(k => [k, `${(STATUS[k] || [, , k])[2]} ${counts[k]}`])]
+    .map(([k, label]) => `<button data-f="${esc(k)}" aria-pressed="${filter === k}">${esc(label)}</button>`).join("");
+  $("filters").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; renderDecisions(); }));
+
+  const rows = data.decisions.filter(d => filter === "all" || d.status === filter);
+  if (!rows.length) { $("decisions").innerHTML = `<div class="empty">No decisions yet</div>`; return; }
+  $("decisions").innerHTML = `<table><thead><tr><th>Time</th><th>Status</th><th>Detail</th><th></th></tr></thead><tbody>${rows.map((d, i) => `
+    <tr><td class="muted" style="white-space:nowrap">${d.ts ? when(d.ts) : ""}</td><td>${chip(d.status)}</td><td>${decisionSummary(d)}</td>
+    <td>${d.llm_output ? `<button class="link" data-i="${i}">LLM output</button>` : ""}</td></tr>
+    <tr class="detail" id="llm-${i}" hidden><td colspan="4"></td></tr>`).join("")}</tbody></table>`;
+  $("decisions").querySelectorAll("button[data-i]").forEach(b => b.addEventListener("click", () => {
+    const row = $("llm-" + b.dataset.i);
+    row.firstElementChild.textContent = rows[+b.dataset.i].llm_output;   // untrusted text: never innerHTML
+    row.hidden = !row.hidden;
+  }));
+}
+
+function renderTrades() {
+  const rows = data.trades;
+  if (!rows.length) { $("trades").innerHTML = `<div class="empty">No trades yet</div>`; return; }
+  $("trades").innerHTML = `<table><thead><tr><th>Time</th><th>Type</th><th>Market</th><th class="num">Shares</th>
+    <th class="num">Price</th><th class="num">Cash flow</th><th class="num">Realized P&amp;L</th></tr></thead><tbody>${rows.map(r => {
+      const flow = r.side === "BUY" ? -r.usd : r.side === "SELL" ? r.proceeds : r.payout;
+      const px = r.side === "SETTLE" ? r.payout_per_share : r.price;
+      return `<tr><td class="muted" style="white-space:nowrap">${when(r.ts)}</td><td>${esc(r.side)}</td>
+      <td class="q">${esc(r.question ? short(r.question, 70) : r.token.slice(0, 16) + "…")}${r.outcome ? ` <span class="muted">[${esc(r.outcome)}]</span>` : ""}</td>
+      <td class="num">${r.shares.toFixed(1)}</td><td class="num">${price(px)}</td>
+      <td class="num">${signed(flow)}</td><td class="num">${r.pnl == null ? "" : `<span class="${cls(r.pnl)}">${signed(r.pnl)}</span>`}</td></tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+/* ---------- actions ---------- */
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 4000);
+}
+async function post(url, body) {
+  busy = true;
+  try {
+    const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    return j;
+  } finally { busy = false; }
+}
+async function sell(token, frac) {
+  const p = data.positions.find(p => p.token === token);
+  const label = frac === 1 ? "all" : frac * 100 + "%";
+  if (!confirm(`Paper-sell ${label} of "${p.question}" [${p.outcome}] at about ${price(p.price)}?`)) return;
+  try {
+    const f = await post("/api/sell", {token, fraction: frac});
+    toast(`Sold ${f.shares.toFixed(1)} shares at ${price(f.price)} · P&L ${signed(f.pnl)}`);
+  } catch (e) { toast("Sell failed: " + e.message); }
+  load();
+}
+$("kill").addEventListener("click", async () => {
+  const on = !data.limits.kill_switch;
+  if (!confirm(on ? "Halt all paper trading (buys and sells)?" : "Resume paper trading?")) return;
+  try { await post("/api/kill", {on}); } catch (e) { toast("Failed: " + e.message); }
+  load();
+});
+$("refresh").addEventListener("click", load);
+$("theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  if (data) render();
+});
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
+
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

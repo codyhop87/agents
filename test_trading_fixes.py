@@ -355,3 +355,53 @@ def test_exit_skips_closed_markets_and_refused_prices(env):
                                                              prices=("0.1", "0.9"))) == []
     assert apply_exit_rules(pm.guard, priced(0.995, 0.005)) == []   # refused, kept
     assert "TOKEN_YES" in pm.guard.broker.positions
+
+
+# --- dashboard ----------------------------------------------------------------
+
+@pytest.fixture
+def dash(env, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import agents.application.dashboard as d
+    pm, log = env
+    monkeypatch.setenv("PAPER_TRADES_LOG", pm.guard.broker.log_path)
+    monkeypatch.setenv("DECISIONS_LOG", str(log))
+    monkeypatch.setattr(d, "gamma_market_for_token", lambda token: gamma_market())
+    d._market_cache.clear()
+    return TestClient(d.app, base_url=f"http://127.0.0.1:{d.PORT}"), pm, log
+
+
+def test_dashboard_state_shows_positions_limits_and_decisions(dash):
+    client, pm, _ = dash
+    pm.execute_market_order(MARKET, 3, "Yes")
+    s = client.get("/api/state").json()
+    (p,) = s["positions"]
+    assert p["outcome"] == "Yes" and p["question"] == "Will it rain?"
+    assert s["limits"]["trades_today"] == 1 and s["limits"]["kill_switch"] is False
+    assert s["decisions"][0]["status"] == "filled"
+    assert s["deployed_series"][-1]["deployed"] == 3.0
+    assert client.get("/").status_code == 200
+
+
+def test_dashboard_sell_and_kill_switch_go_through_guard(dash, tmp_path):
+    client, pm, log = dash
+    pm.execute_market_order(MARKET, 3, "Yes")
+    r = client.post("/api/sell", json={"token": "TOKEN_YES", "fraction": 0.5})
+    assert r.status_code == 200 and r.json()["shares"] == pytest.approx(5.0)
+    assert client.post("/api/kill", json={"on": True}).json() == {"kill_switch": True}
+    r = client.post("/api/sell", json={"token": "TOKEN_YES", "fraction": 1})
+    assert r.status_code == 409 and "kill switch" in r.json()["detail"]
+    assert [d["status"] for d in read_log(log)][-3:] == ["sold", "kill_switch", "refused"]
+
+
+def test_dashboard_rejects_other_sites(dash):
+    client, pm, _ = dash
+    pm.execute_market_order(MARKET, 3, "Yes")
+    evil = client.post("/api/sell", json={"token": "TOKEN_YES", "fraction": 1},
+                       headers={"Origin": "https://evil.example"})
+    assert evil.status_code == 403
+    form = client.post("/api/kill", content="on=true",
+                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert form.status_code == 415
+    assert client.get("/api/state", headers={"Host": "attacker.example"}).status_code == 403
+    assert "TOKEN_YES" in pm.guard.broker.positions

@@ -124,6 +124,21 @@ This repo is intended for use with Python 3.11 or 3.12
    ./scripts/bash/run-docker-dev.sh
    ```
 
+## Paper trading (default)
+
+All orders go through `guardrails.Guard` into a `PaperBroker`; nothing is sent
+to the exchange and no private key is needed. Per-trade, per-market, total
+exposure, daily trade and daily loss limits apply, plus exit rules
+(take-profit, stop-loss, trimming over-cap positions). Every decision is logged
+to `decisions.jsonl`; fills, sells and settlements to `paper_trades.jsonl`.
+Create a file named `KILL` to halt all trading.
+
+```
+python agents/application/trade.py                 # one paper trade
+python -m agents.application.portfolio [--exits]   # settle resolved markets, P&L report
+python -m agents.application.dashboard             # http://127.0.0.1:8765
+```
+
 ## Architecture
 
 The Polymarket Agents architecture features modular components that can be maintained and extended by individual community members.

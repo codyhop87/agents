@@ -1,0 +1,212 @@
+"""Local dashboard for the paper-trading agent.
+
+    python -m agents.application.dashboard      # http://127.0.0.1:8765
+
+Reads paper_trades.jsonl / decisions.jsonl fresh on every request, so it shows
+what any other run (cron, CLI) has done. Its only actions are paper sells and
+the kill switch, both through Guard. It binds to 127.0.0.1 and rejects requests
+from other origins, so no other website in your browser can drive it.
+"""
+import json
+import os
+import time
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from agents.application.portfolio import gamma_market_for_token, token_price, _as_list
+from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
+
+HOST = "127.0.0.1"
+PORT = int(os.getenv("DASHBOARD_PORT") or 8765)
+HTML = Path(__file__).with_name("dashboard.html")
+STARTING_CASH = 100.0
+PRICE_TTL = 20.0  # seconds; avoid hammering Gamma on every refresh
+
+app = FastAPI(title="Paper trading dashboard", docs_url=None, redoc_url=None)
+_market_cache: dict = {}  # token -> (fetched_at, market | None)
+
+
+def trades_path() -> str:
+    return os.getenv("PAPER_TRADES_LOG") or "paper_trades.jsonl"
+
+
+def decisions_path() -> str:
+    return os.getenv("DECISIONS_LOG") or "decisions.jsonl"
+
+
+def load_guard() -> Guard:
+    return Guard(PaperBroker(log_path=trades_path()), Limits(),
+                 decision_log=DecisionLog(decisions_path()))
+
+
+def market_for(token: str, fresh: bool = False):
+    hit = _market_cache.get(token)
+    if hit and not fresh and time.time() - hit[0] < PRICE_TTL:
+        return hit[1]
+    try:
+        market = gamma_market_for_token(token)
+    except httpx.HTTPError:
+        return hit[1] if hit else None
+    _market_cache[token] = (time.time(), market)
+    return market
+
+
+def read_jsonl(path: str, limit: int | None = None) -> list:
+    p = Path(path)
+    if not p.exists():
+        return []
+    rows = []
+    for line in p.read_text().splitlines():
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                rows.append({"status": "corrupt", "raw": line[:200]})
+    return rows[-limit:] if limit else rows
+
+
+@app.middleware("http")
+async def same_origin_only(request: Request, call_next):
+    allowed = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
+    if request.headers.get("host") not in allowed:            # DNS rebinding
+        return JSONResponse({"detail": "bad host"}, status_code=403)
+    if request.method != "GET":
+        origin = request.headers.get("origin")
+        if origin and origin.split("://", 1)[-1] not in allowed:
+            return JSONResponse({"detail": "cross-origin request"}, status_code=403)
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return JSONResponse({"detail": "JSON only"}, status_code=415)
+    return await call_next(request)
+
+
+@app.get("/")
+def index():
+    return FileResponse(HTML)
+
+
+@app.get("/api/state")
+def state():
+    guard = load_guard()
+    broker, L = guard.broker, guard.limits
+
+    positions = []
+    prices = {}
+    for token, (shares, cost) in broker.positions.items():
+        m = market_for(token)
+        row = {"token": token, "shares": shares, "cost": cost,
+               "avg_price": cost / shares if shares else None,
+               "market_id": broker.markets.get(token), "question": None,
+               "outcome": None, "price": None, "value": None, "pnl": None,
+               "end": None, "closed": None}
+        if m:
+            tokens = [str(t) for t in _as_list(m["clobTokenIds"])]
+            row.update(question=m.get("question"), market_id=str(m.get("id")),
+                       outcome=_as_list(m["outcomes"])[tokens.index(token)],
+                       end=m.get("endDate"), closed=bool(m.get("closed")))
+            prices[token] = row["price"] = token_price(m, token)
+            row["value"] = shares * row["price"]
+            row["pnl"] = row["value"] - cost
+        positions.append(row)
+
+    snap = broker.snapshot(prices)
+    per_market: dict = {}
+    for r in positions:
+        key = r["market_id"] or r["token"]
+        e = per_market.setdefault(key, {"market_id": key, "question": r["question"],
+                                        "cost": 0.0})
+        e["cost"] += r["cost"]
+
+    records = read_jsonl(trades_path())
+    deployed, series = 0.0, []
+    for r in records:
+        if r.get("side") == "BUY":
+            deployed += r["usd"]
+        elif r.get("side") in ("SELL", "SETTLE"):
+            deployed -= r["cost"]
+        else:
+            continue
+        series.append({"ts": r["ts"], "deployed": round(deployed, 6), "side": r["side"]})
+
+    # Label trade-log rows with market questions from decisions where known.
+    names = {}
+    for d in read_jsonl(decisions_path()):
+        if d.get("token") and d.get("question"):
+            names[d["token"]] = (d["question"], d.get("outcome"))
+    for p in positions:
+        if p["question"]:
+            names[p["token"]] = (p["question"], p["outcome"])
+    for r in records:
+        q = names.get(r.get("token"))
+        r["question"], r["outcome"] = (q if q else (None, None))
+
+    return {
+        "now": time.time(),
+        "starting_cash": STARTING_CASH,
+        "summary": {**{k: v for k, v in snap.items() if k != "positions"},
+                    "open_positions": len(positions)},
+        "positions": positions,
+        "per_market": sorted(per_market.values(), key=lambda e: -e["cost"]),
+        "limits": {
+            "max_trade_usd": L.max_trade_usd,
+            "trades_today": guard.trades_today, "max_trades_per_day": L.max_trades_per_day,
+            "exposure": broker.exposure(), "max_open_exposure_usd": L.max_open_exposure_usd,
+            "max_market_exposure_usd": L.max_market_exposure_usd,
+            "realized_loss_today": guard.realized_loss_today,
+            "max_daily_loss_usd": L.max_daily_loss_usd,
+            "stop_loss_pct": L.stop_loss_pct, "take_profit_price": L.take_profit_price,
+            "kill_switch": Path(L.kill_switch_file).exists(),
+        },
+        "deployed_series": series,
+        "trades": list(reversed(records)),
+        "decisions": list(reversed(read_jsonl(decisions_path(), limit=500))),
+    }
+
+
+class SellRequest(BaseModel):
+    token: str
+    fraction: float = Field(gt=0, le=1)
+
+
+@app.post("/api/sell")
+def sell(req: SellRequest):
+    guard = load_guard()
+    if req.token not in guard.broker.positions:
+        raise HTTPException(404, "no such position")
+    m = market_for(req.token, fresh=True)
+    if m is None:
+        raise HTTPException(502, "could not fetch a current price")
+    if m.get("closed"):
+        raise HTTPException(409, "market is closed; it will settle on resolution")
+    shares = guard.broker.positions[req.token][0] * req.fraction
+    try:
+        fill = guard.sell(req.token, shares, token_price(m, req.token), reason="manual",
+                          context={"market_id": m.get("id"), "question": m.get("question")})
+    except Refused as e:
+        raise HTTPException(409, f"refused: {e}")
+    return fill
+
+
+class KillRequest(BaseModel):
+    on: bool
+
+
+@app.post("/api/kill")
+def kill(req: KillRequest):
+    path = Path(Limits().kill_switch_file)
+    if req.on:
+        path.touch()
+    elif path.exists():
+        path.unlink()
+    DecisionLog(decisions_path()).write("kill_switch", on=req.on, source="dashboard")
+    return {"kill_switch": path.exists()}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    print(f"Dashboard: http://{HOST}:{PORT}")
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
