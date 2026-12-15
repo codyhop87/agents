@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from agents.application.portfolio import gamma_market_for_token, token_price, _as_list
+from agents.polymarket.book import NoLiquidity, best_price
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
 load_dotenv()
@@ -185,7 +186,11 @@ def sell(req: SellRequest):
         raise HTTPException(409, "market is closed; it will settle on resolution")
     shares = guard.broker.positions[req.token][0] * req.fraction
     try:
-        fill = guard.sell(req.token, shares, token_price(m, req.token), reason="manual",
+        bid = best_price(req.token, "SELL")
+    except (NoLiquidity, httpx.HTTPError) as e:
+        raise HTTPException(409, f"no buyer in the order book: {e}")
+    try:
+        fill = guard.sell(req.token, shares, bid, reason="manual",
                           context={"market_id": m.get("id"), "question": m.get("question")})
     except Refused as e:
         raise HTTPException(409, f"refused: {e}")

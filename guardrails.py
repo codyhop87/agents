@@ -8,8 +8,14 @@ unless you deliberately swap PaperBroker for a live broker later.
 import json
 import os
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+
+try:
+    import fcntl  # POSIX; on other platforms locking is a no-op
+except ImportError:  # pragma: no cover
+    fcntl = None
 
 
 @dataclass
@@ -17,6 +23,8 @@ class Limits:
     max_trade_usd: float = 5.0        # hard cap per order, whatever the LLM says
     max_open_exposure_usd: float = 25.0
     max_market_exposure_usd: float = 10.0   # all outcomes of one market combined
+    max_event_exposure_usd: float = 15.0    # all markets of one event (e.g. "IPO by March"
+                                            # and "IPO by June") combined
     max_daily_loss_usd: float = 10.0
     max_trades_per_day: int = 5
     kill_switch_file: str = "KILL"    # create this file to halt all trading
@@ -28,6 +36,7 @@ class Limits:
     ENV = {"max_trade_usd": "MAX_TRADE_USD",
            "max_open_exposure_usd": "MAX_OPEN_EXPOSURE_USD",
            "max_market_exposure_usd": "MAX_MARKET_EXPOSURE_USD",
+           "max_event_exposure_usd": "MAX_EVENT_EXPOSURE_USD",
            "max_daily_loss_usd": "MAX_DAILY_LOSS_USD",
            "max_trades_per_day": "MAX_TRADES_PER_DAY",
            "stop_loss_pct": "STOP_LOSS_PCT",
@@ -66,17 +75,58 @@ class PaperBroker:
     positions: dict = field(default_factory=dict)  # token_id -> (shares, cost)
     closed: list = field(default_factory=list)  # SELL and SETTLE records (realized P&L)
     markets: dict = field(default_factory=dict)  # token_id -> market_id
+    events: dict = field(default_factory=dict)   # token_id -> event_id
 
     def __post_init__(self):
+        self.starting_cash = self.cash
+        self._replay()
+
+    def _replay(self) -> None:
         # Restore state from previous runs so cash, exposure and daily caps
         # survive process restarts (cron, CLI). The log is the source of truth.
         for rec in self.records():
             if rec.get("side") == "BUY":
-                self._apply(rec["token"], rec["usd"], rec["shares"], rec.get("market"))
+                self._apply(rec["token"], rec["usd"], rec["shares"],
+                            rec.get("market"), rec.get("event"))
             elif rec.get("side") == "SETTLE":
                 self._apply_settle(rec)
             elif rec.get("side") == "SELL":
                 self._apply_sell(rec)
+
+    def reload(self) -> None:
+        """Re-read the log, picking up fills/sells from other processes (the
+        dashboard, a scheduled run). In-memory tags for held tokens survive."""
+        old_markets, old_events = dict(self.markets), dict(self.events)
+        self.cash = self.starting_cash
+        self.positions, self.closed, self.markets, self.events = {}, [], {}, {}
+        self._replay()
+        for t in self.positions:
+            if t not in self.markets and old_markets.get(t) is not None:
+                self.markets[t] = old_markets[t]
+            if t not in self.events and old_events.get(t) is not None:
+                self.events[t] = old_events[t]
+
+    def tag(self, token_id: str, market_id=None, event_id=None) -> None:
+        """Attach market/event ids to a held position (in memory only). Used to
+        classify fills logged before ids were recorded."""
+        if token_id in self.positions:
+            if market_id is not None:
+                self.markets.setdefault(token_id, str(market_id))
+            if event_id is not None:
+                self.events.setdefault(token_id, str(event_id))
+
+    @contextmanager
+    def locked(self):
+        """Exclusive lock across processes for read-check-append sequences."""
+        if fcntl is None:
+            yield
+            return
+        with open(self.log_path + ".lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
 
     def fills(self) -> list:
         return [r for r in self.records() if r.get("side") == "BUY"]
@@ -99,20 +149,25 @@ class PaperBroker:
         return out
 
     def _apply(self, token_id: str, usd: float, shares: float,
-               market_id=None) -> None:
+               market_id=None, event_id=None) -> None:
         if market_id is not None:
             self.markets[token_id] = str(market_id)
+        if event_id is not None:
+            self.events[token_id] = str(event_id)
         self.cash -= usd
         s, c = self.positions.get(token_id, (0.0, 0.0))
         self.positions[token_id] = (s + shares, c + usd)
 
-    def buy(self, token_id: str, usd: float, price: float, market_id=None) -> dict:
+    def buy(self, token_id: str, usd: float, price: float, market_id=None,
+            event_id=None) -> dict:
         shares = usd / price
-        self._apply(token_id, usd, shares, market_id)
+        self._apply(token_id, usd, shares, market_id, event_id)
         rec = {"ts": time.time(), "side": "BUY", "token": token_id,
                "usd": usd, "price": price, "shares": shares}
         if market_id is not None:
             rec["market"] = str(market_id)
+        if event_id is not None:
+            rec["event"] = str(event_id)
         with open(self.log_path, "a") as f:
             f.write(json.dumps(rec) + "\n")
         return rec
@@ -120,6 +175,7 @@ class PaperBroker:
     def _apply_settle(self, rec: dict) -> None:
         self.positions.pop(rec["token"], None)
         self.markets.pop(rec["token"], None)
+        self.events.pop(rec["token"], None)
         self.cash += rec["payout"]
         self.closed.append(rec)
 
@@ -129,6 +185,7 @@ class PaperBroker:
         if left_shares <= 1e-9:
             self.positions.pop(rec["token"])
             self.markets.pop(rec["token"], None)
+            self.events.pop(rec["token"], None)
         else:
             self.positions[rec["token"]] = (left_shares, left_cost)
         self.cash += rec["proceeds"]
@@ -145,6 +202,8 @@ class PaperBroker:
                "cost": cost_out, "pnl": proceeds - cost_out}
         if token_id in self.markets:
             rec["market"] = self.markets[token_id]
+        if token_id in self.events:
+            rec["event"] = self.events[token_id]
         with open(self.log_path, "a") as f:
             f.write(json.dumps(rec) + "\n")
         self._apply_sell(rec)
@@ -181,6 +240,13 @@ class PaperBroker:
 
     def held_markets(self) -> set:
         return set(self.markets.values())
+
+    def event_exposure(self, event_id) -> float:
+        eid = str(event_id)
+        return sum(c for t, (_, c) in self.positions.items() if self.events.get(t) == eid)
+
+    def held_events(self) -> set:
+        return set(self.events.values())
 
     def realized_pnl(self, day: str | None = None) -> float:
         """Realized P&L (sells + settlements), all time or for one local date."""
@@ -247,7 +313,7 @@ class Guard:
             self.day, self.trades_today = today, 0
 
     def place(self, token_id: str, requested_usd: float, price: float,
-              context: dict | None = None, market_id=None) -> dict:
+              context: dict | None = None, market_id=None, event_id=None) -> dict:
         """Returns the fill, or raises Refused. Never retries on its own.
 
         Every call (fill or refusal) is written to the decision log, if set,
@@ -256,7 +322,10 @@ class Guard:
         base = {"token": token_id, "requested_usd": requested_usd,
                 "price": price, **(context or {})}
         try:
-            fill = self._check_and_fill(token_id, requested_usd, price, market_id)
+            with self.broker.locked():
+                self._sync()
+                fill = self._check_and_fill(token_id, requested_usd, price,
+                                            market_id, event_id)
         except Refused as e:
             if self.decision_log:
                 self.decision_log.write("refused", reason=str(e), **base)
@@ -264,6 +333,17 @@ class Guard:
         if self.decision_log:
             self.decision_log.write("filled", fill=fill, **base)
         return fill
+
+    def _sync(self) -> None:
+        """Pick up changes other processes made (call with the lock held)."""
+        self.broker.reload()
+        self.day = time.strftime("%Y-%m-%d")
+        self.trades_today = sum(1 for r in self.broker.fills() if _day(r["ts"]) == self.day)
+
+    def settle(self, token_id: str, payout_per_share: float) -> dict:
+        with self.broker.locked():
+            self._sync()
+            return self.broker.settle(token_id, payout_per_share)
 
     def sell(self, token_id: str, shares: float, price: float,
              reason: str = "manual", context: dict | None = None) -> dict:
@@ -276,11 +356,13 @@ class Guard:
                 raise Refused("kill switch present")
             if not (0.01 <= price <= 0.99):
                 raise Refused(f"price {price} outside sane range")
-            if token_id not in self.broker.positions:
-                raise Refused("no position to sell")
             if shares <= 0:
                 raise Refused("non-positive size")
-            fill = self.broker.sell(token_id, shares, price)
+            with self.broker.locked():
+                self._sync()
+                if token_id not in self.broker.positions:
+                    raise Refused("no position to sell")
+                fill = self.broker.sell(token_id, shares, price)
         except Refused as e:
             if self.decision_log:
                 self.decision_log.write("refused", reason=str(e), **base)
@@ -290,7 +372,7 @@ class Guard:
         return fill
 
     def _check_and_fill(self, token_id: str, requested_usd: float,
-                        price: float, market_id=None) -> dict:
+                        price: float, market_id=None, event_id=None) -> dict:
         self._roll_day()
         L = self.limits
         if Path(L.kill_switch_file).exists():
@@ -308,10 +390,13 @@ class Guard:
             raise Refused("open exposure cap reached")
         if self.broker.market_exposure(token_id, market_id) + usd > L.max_market_exposure_usd:
             raise Refused("per-market exposure cap reached")
+        if (event_id is not None and
+                self.broker.event_exposure(event_id) + usd > L.max_event_exposure_usd):
+            raise Refused("per-event exposure cap reached")
         if usd > self.broker.cash:
             raise Refused("insufficient paper cash")
         self.trades_today += 1
-        return self.broker.buy(token_id, usd, price, market_id)
+        return self.broker.buy(token_id, usd, price, market_id, event_id)
 
 
 class Refused(Exception):

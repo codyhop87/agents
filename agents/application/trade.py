@@ -5,6 +5,7 @@ from agents.application.portfolio import (
     apply_exit_rules,
     gamma_market_for_token,
     settle_resolved,
+    tag_positions,
 )
 from guardrails import Refused, run_bounded
 
@@ -15,6 +16,43 @@ import time
 
 DEFAULT_TOPICS = ["politics", "geopolitics", "economy and finance", "crypto",
                   "technology and AI", "sports", "science", "culture and entertainment"]
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    val = float(raw)  # a typo raises: fail closed
+    if val <= 0:
+        raise ValueError(f"{name} must be positive, got {raw}")
+    return val
+
+
+def strategy_settings() -> dict:
+    """Trade-selection rules (not risk limits; those live in guardrails.Limits).
+
+    min_entry_price: only consider markets whose outcomes are all priced in
+        [min, 1-min]. Long shots below ~5% were where the LLM kept claiming
+        10x the market's odds.
+    max_edge_ratio / max_edge_abs: skip a trade when the LLM's probability is
+        more than ratio x the market price, or more than abs away from it. Real
+        mispricings that large are rare; an LLM that confident usually isn't.
+    """
+    return {"min_entry_price": _env_float("MIN_ENTRY_PRICE", 0.05),
+            "max_edge_ratio": _env_float("MAX_EDGE_RATIO", 3.0),
+            "max_edge_abs": _env_float("MAX_EDGE_ABS", 0.25)}
+
+
+def implausible_edge(llm_prob: float, market_price: float, s: dict) -> str | None:
+    if market_price <= 0:
+        return "market price is zero"
+    if llm_prob > market_price * s["max_edge_ratio"]:
+        return (f"LLM estimate {llm_prob:.3f} is over {s['max_edge_ratio']:g}x "
+                f"the market price {market_price:.3f}")
+    if abs(llm_prob - market_price) > s["max_edge_abs"]:
+        return (f"LLM estimate {llm_prob:.3f} is more than {s['max_edge_abs']:g} "
+                f"from the market price {market_price:.3f}")
+    return None
 
 
 def current_topic(now: float | None = None) -> str:
@@ -35,6 +73,7 @@ class Trader:
         # Share one Polymarket (and therefore one Guard / PaperBroker) with the agent.
         self.agent = agent or Agent(polymarket=self.polymarket)
         self.market_lookup = market_lookup
+        self.quote = getattr(self.polymarket, "quote", None)
 
     @property
     def decision_log(self):
@@ -143,6 +182,15 @@ class Trader:
             ctx.update(llm_price=decision.price, size_fraction=decision.size_fraction,
                        side=decision.side, outcome=decision.outcome)
 
+            prices = dict(zip([str(o).lower() for o in outcomes],
+                              ast.literal_eval(metadata["outcome_prices"])))
+            market_price = float(prices[decision.outcome.lower()])
+            why = implausible_edge(decision.price, market_price, strategy_settings())
+            if decision.side == "BUY" and why:
+                self._log("skipped", reason=why, market_price=market_price, **ctx)
+                print(f"6. SKIPPED: {why}")
+                return None
+
             if decision.side != "BUY":
                 # Paper broker holds no inventory to sell; a decision, not an error.
                 self._log("skipped", reason="SELL not supported by paper broker", **ctx)
@@ -164,21 +212,25 @@ class Trader:
             raise
 
     def _first_unheld(self, markets):
-        """Highest-ranked market with no open paper position in any outcome and
-        every outcome priced inside the guard's 0.01-0.99 range (the guard
-        refuses anything outside it, so don't spend an LLM call on it)."""
+        """Highest-ranked candidate that is not already held (same market or same
+        event) and whose outcomes are all priced within [min_entry, 1-min_entry],
+        so no LLM call is spent on long shots or markets the caps would block."""
         broker = self.polymarket.guard.broker
         held_tokens, held_markets = set(broker.positions), broker.held_markets()
+        held_events = broker.held_events()
+        lo = strategy_settings()["min_entry_price"]
         for m in markets:
             meta = m[0].dict()["metadata"]
             tokens = {str(t) for t in ast.literal_eval(meta["clob_token_ids"])}
             if str(meta.get("id")) in held_markets or tokens & held_tokens:
                 continue
+            if meta.get("event_id") is not None and str(meta["event_id"]) in held_events:
+                continue
             try:
                 prices = [float(p) for p in ast.literal_eval(meta["outcome_prices"])]
             except (ValueError, SyntaxError, TypeError):
                 continue
-            if not prices or not all(0.01 <= p <= 0.99 for p in prices):
+            if not prices or not all(lo <= p <= 1 - lo for p in prices):
                 continue
             return m
         return None
@@ -187,8 +239,16 @@ class Trader:
         """Settle resolved markets, then apply exit rules (take-profit,
         stop-loss, per-market cap trim). Returns settlement + sell records."""
         guard = self.polymarket.guard
-        return (settle_resolved(guard, self.market_lookup)
-                + apply_exit_rules(guard, self.market_lookup))
+        cache: dict = {}
+
+        def lookup(token):  # one Gamma request per token per run
+            if token not in cache:
+                cache[token] = self.market_lookup(token)
+            return cache[token]
+
+        tag_positions(guard, lookup)
+        return (settle_resolved(guard, lookup)
+                + apply_exit_rules(guard, lookup, self.quote))
 
     def incentive_farm(self):
         pass

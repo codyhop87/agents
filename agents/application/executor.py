@@ -144,6 +144,7 @@ class Executor:
         markets = []
         for e in filtered_events:
             data = json.loads(e[0].json())
+            event_id = data["metadata"].get("id")
             market_ids = data["metadata"]["markets"].split(",")
             for market_id in market_ids:
                 market_data = self.gamma.get_market(market_id)
@@ -155,6 +156,7 @@ class Executor:
                     # e.g. no endDate / clobTokenIds yet: skip, don't abort the run
                     print(f"skipping market {market_id}: missing/invalid {e}")
                     continue
+                formatted_market_data["event_id"] = event_id
                 markets.append(formatted_market_data)
         return markets
 

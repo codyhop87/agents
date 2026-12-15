@@ -223,3 +223,41 @@ def test_limits_from_env_overrides_and_defaults():
 def test_limits_from_env_rejects_bad_values(env):
     with pytest.raises(ValueError):
         Limits.from_env(env)
+
+
+# --- per-event cap & cross-process consistency ------------------------------------
+
+def test_per_event_cap_spans_markets_in_one_event():
+    g = make(max_trade_usd=5, max_market_exposure_usd=10, max_event_exposure_usd=10)
+    g.place("ipo_march", 5, 0.5, market_id=1, event_id="E")
+    g.place("ipo_june", 5, 0.5, market_id=2, event_id="E")      # other market, same event
+    with pytest.raises(Refused, match="per-event"):
+        g.place("ipo_dec", 1, 0.5, market_id=3, event_id="E")
+    g.place("other", 5, 0.5, market_id=4, event_id="F")
+
+
+def test_legacy_positions_tagged_with_event_count_toward_cap():
+    g = make(max_event_exposure_usd=8)
+    g.place("old", 5, 0.5)                                       # no ids recorded
+    g.broker.tag("old", market_id=1, event_id="E")               # learned from Gamma
+    with pytest.raises(Refused, match="per-event"):
+        g.place("new", 5, 0.5, market_id=2, event_id="E")
+    assert g.broker.events["old"] == "E"                         # tag survived reload
+
+
+def test_two_processes_see_each_others_trades():
+    trader = make(max_trades_per_day=2)
+    dashboard = Guard(PaperBroker(log_path=trader.broker.log_path), Limits(max_trades_per_day=2))
+    trader.place("a", 5, 0.5)
+    dashboard.sell("a", 10, 0.5)                                 # sees the buy, sells it
+    trader.place("b", 5, 0.5)                                    # sees the sell
+    assert trader.broker.positions.keys() == {"b"}
+    assert trader.broker.cash == pytest.approx(95.0)
+    with pytest.raises(Refused, match="daily trade cap"):        # 2 buys across both
+        dashboard.place("c", 1, 0.5)
+
+
+def test_event_ids_survive_restart():
+    g = make()
+    g.place("a", 5, 0.5, market_id=1, event_id="E")
+    assert PaperBroker(log_path=g.broker.log_path).held_events() == {"E"}

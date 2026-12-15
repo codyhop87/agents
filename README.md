@@ -47,7 +47,7 @@ This code is free and publicly available under MIT License open source license (
 
 # Getting started
 
-This repo is intended for use with Python 3.11 or 3.12
+This repo is intended for use with Python 3.11 or 3.12 (tests pass on both)
 
 1. Clone the repository
 

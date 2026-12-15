@@ -32,6 +32,15 @@ class FakeDoc:
 
 MARKET = (FakeDoc(META), 0.9)  # shape returned by Executor.filter_markets
 
+# Fake order book: (bid, ask) per token, so tests never touch the network.
+BOOK = {"TOKEN_YES": (0.30, 0.30), "TOKEN_NO": (0.70, 0.70),
+        "SNOW_YES": (0.30, 0.30), "SNOW_NO": (0.70, 0.70)}
+
+
+def fake_quote(token, side):
+    bid, ask = BOOK[token]
+    return ask if side == "BUY" else bid
+
 
 def read_log(path):
     with open(path) as f:
@@ -48,7 +57,7 @@ def env(tmp_path, monkeypatch):
         Limits(),
         decision_log=DecisionLog(str(log)),
     )
-    return Polymarket(guard=guard), log
+    return Polymarket(guard=guard, quote=fake_quote), log
 
 
 # --- parsing / outcome selection -------------------------------------------
@@ -84,8 +93,8 @@ def test_client_constructs_without_private_key(env):
     assert pm.client.creds is None          # Level 0: cannot sign or post orders
     with pytest.raises(RuntimeError, match="read-only"):
         pm.get_usdc_balance()
-    with pytest.raises(RuntimeError, match="read-only"):
-        pm.build_order("TOKEN_YES", 1.0)
+    assert not hasattr(pm, "build_order")       # signing code removed
+    assert not hasattr(pm, "_init_approvals")   # on-chain approval code removed
 
 
 # --- orders go through Guard + PaperBroker ---------------------------------
@@ -326,12 +335,16 @@ def priced(yes, no=None):
     return lambda token: gamma_market(prices=(str(yes), str(no)))
 
 
+def at(yes):
+    return lambda token, side: yes if token == "TOKEN_YES" else 1 - yes
+
+
 def test_exit_trims_position_over_market_cap(env):
     from agents.application.portfolio import apply_exit_rules
     pm, log = env
     b = pm.guard.broker
     b.buy("TOKEN_YES", 20, 0.30, market_id=42)         # legacy-style $20 position
-    (rec,) = apply_exit_rules(pm.guard, priced(0.30))
+    (rec,) = apply_exit_rules(pm.guard, priced(0.30), at(0.30))
     assert b.positions["TOKEN_YES"][1] == pytest.approx(10.0)
     assert read_log(log)[-1]["exit_reason"] == "over_market_cap"
 
@@ -340,12 +353,12 @@ def test_exit_stop_loss_and_take_profit(env):
     from agents.application.portfolio import apply_exit_rules
     pm, log = env
     pm.execute_market_order(MARKET, 3, "Yes")           # 10 sh @ 0.30
-    assert apply_exit_rules(pm.guard, priced(0.20)) == []     # -33%: hold
-    (rec,) = apply_exit_rules(pm.guard, priced(0.15))         # -50%: stop out
+    assert apply_exit_rules(pm.guard, priced(0.20), at(0.20)) == []   # -33%: hold
+    (rec,) = apply_exit_rules(pm.guard, priced(0.15), at(0.15))       # -50%: stop out
     assert rec["pnl"] == pytest.approx(-1.5)
     assert read_log(log)[-1]["exit_reason"] == "stop_loss"
     pm.execute_market_order(MARKET, 3, "Yes")
-    (rec,) = apply_exit_rules(pm.guard, priced(0.96))
+    (rec,) = apply_exit_rules(pm.guard, priced(0.96), at(0.96))
     assert read_log(log)[-1]["exit_reason"] == "take_profit"
     assert pm.guard.broker.positions == {}
 
@@ -355,8 +368,8 @@ def test_exit_skips_closed_markets_and_refused_prices(env):
     pm, _ = env
     pm.execute_market_order(MARKET, 3, "Yes")
     assert apply_exit_rules(pm.guard, lambda t: gamma_market(closed=True,
-                                                             prices=("0.1", "0.9"))) == []
-    assert apply_exit_rules(pm.guard, priced(0.995, 0.005)) == []   # refused, kept
+                                                             prices=("0.1", "0.9")), at(0.1)) == []
+    assert apply_exit_rules(pm.guard, priced(0.995, 0.005), at(0.995)) == []   # refused, kept
     assert "TOKEN_YES" in pm.guard.broker.positions
 
 
@@ -370,6 +383,7 @@ def dash(env, monkeypatch, tmp_path):
     monkeypatch.setenv("PAPER_TRADES_LOG", pm.guard.broker.log_path)
     monkeypatch.setenv("DECISIONS_LOG", str(log))
     monkeypatch.setattr(d, "gamma_market_for_token", lambda token: gamma_market())
+    monkeypatch.setattr(d, "best_price", fake_quote)
     d._market_cache.clear()
     return TestClient(d.app, base_url=f"http://127.0.0.1:{d.PORT}"), pm, log
 
@@ -469,3 +483,70 @@ def test_trader_skips_untradeable_longshots(env):
     agent.candidates = [longshot]
     assert t.one_best_trade(delay=0) is None
     assert read_log(log)[-1]["status"] == "skipped"
+
+
+# --- order book, selection rules, event tagging ------------------------------------
+
+def test_best_price_uses_ask_to_buy_and_bid_to_sell():
+    from agents.polymarket.book import NoLiquidity, best_price
+
+    class Res:
+        def __init__(self, d): self.d = d
+        def raise_for_status(self): pass
+        def json(self): return self.d
+
+    book = {"bids": [{"price": "0.01"}, {"price": "0.02"}],
+            "asks": [{"price": "0.03"}, {"price": "0.023"}]}
+    get = lambda url, params=None, timeout=None: Res(book)
+    assert best_price("t", "BUY", get) == 0.023
+    assert best_price("t", "SELL", get) == 0.02
+    with pytest.raises(NoLiquidity):
+        best_price("t", "SELL", lambda *a, **k: Res({"bids": [], "asks": []}))
+
+
+def test_buys_fill_at_the_ask_not_the_mid(env):
+    pm, _ = env
+    pm.quote = lambda token, side: 0.33 if side == "BUY" else 0.27
+    assert pm.execute_market_order(MARKET, 3, "Yes")["price"] == 0.33
+
+
+def test_implausible_edge_rule():
+    from agents.application.trade import implausible_edge
+    s = {"max_edge_ratio": 3.0, "max_edge_abs": 0.25}
+    assert implausible_edge(0.15, 0.022, s)          # AGI: ~7x the market
+    assert implausible_edge(0.80, 0.50, s)           # 30 points away
+    assert implausible_edge(0.40, 0.30, s) is None   # modest disagreement: trade
+
+
+def test_trader_skips_implausible_llm_edge(env):
+    pm, log = env
+    t, _ = make_trader(pm, llm_output="outcome:Yes, price:0.95, size:0.1, side:BUY,")
+    assert t.one_best_trade(delay=0) is None
+    rec = read_log(log)[-1]
+    assert rec["status"] == "skipped" and "market price" in rec["reason"]
+    assert pm.guard.broker.positions == {}
+
+
+def test_trader_skips_markets_below_min_entry_price(env, monkeypatch):
+    pm, _ = env
+    monkeypatch.setenv("MIN_ENTRY_PRICE", "0.35")    # META's Yes is 0.30
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(delay=0) is None and agent.calls == 0
+
+
+def test_trader_skips_markets_in_held_event(env):
+    pm, _ = env
+    pm.guard.place("OTHER", 5, 0.5, market_id=99, event_id="E1")
+    same_event = (FakeDoc({**META, "event_id": "E1"}), 0.9)
+    t, agent = make_trader(pm)
+    agent.candidates = [same_event, MARKET2]
+    assert t.one_best_trade(delay=0)["token"] == "SNOW_YES"
+
+
+def test_maintain_tags_legacy_positions_with_event(env):
+    pm, _ = env
+    pm.guard.broker.buy("TOKEN_YES", 5, 0.3)          # legacy fill: no ids
+    market = gamma_market() | {"events": [{"id": 777}]}
+    t, _ = make_trader(pm, lookup=lambda token: market)
+    t.maintain_positions()
+    assert pm.guard.broker.events["TOKEN_YES"] == "777"

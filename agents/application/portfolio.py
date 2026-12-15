@@ -11,6 +11,7 @@ from typing import Callable
 
 import httpx
 
+from agents.polymarket.book import NoLiquidity, best_price
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
 GAMMA_MARKETS = "https://gamma-api.polymarket.com/markets"
@@ -41,6 +42,20 @@ def token_price(market: dict, token_id: str) -> float:
     return float(prices[tokens.index(str(token_id))])
 
 
+def event_id_of(market: dict):
+    events = market.get("events") or []
+    return str(events[0]["id"]) if events and events[0].get("id") is not None else None
+
+
+def tag_positions(guard: Guard, lookup: MarketLookup = gamma_market_for_token) -> None:
+    """Give held positions their market/event ids (older fills lack them), so
+    per-market and per-event caps and the candidate filter see them."""
+    for token in list(guard.broker.positions):
+        market = lookup(token)
+        if market:
+            guard.broker.tag(token, market.get("id"), event_id_of(market))
+
+
 def is_resolved(market: dict) -> bool:
     return bool(market.get("closed")) and market.get("umaResolutionStatus") == "resolved"
 
@@ -57,7 +72,7 @@ def settle_resolved(guard: Guard, lookup: MarketLookup = gamma_market_for_token,
         market = lookup(token)
         if market is None or not is_resolved(market):
             continue
-        rec = guard.broker.settle(token, token_price(market, token))
+        rec = guard.settle(token, token_price(market, token))
         settled.append(rec)
         if log:
             log.write("settled", token=token, market_id=market.get("id"),
@@ -82,11 +97,13 @@ def exit_reason(guard: Guard, token: str, price: float) -> "tuple[str, float] | 
     return None
 
 
-def apply_exit_rules(guard: Guard, lookup: MarketLookup = gamma_market_for_token) -> list:
+def apply_exit_rules(guard: Guard, lookup: MarketLookup = gamma_market_for_token,
+                     quote=best_price) -> list:
     """Sell positions that hit take-profit, stop-loss, or exceed the per-market cap.
 
-    A sell the guard refuses (kill switch, price outside 0.01-0.99) is logged by
-    the guard and left for settlement; it does not stop the other exits.
+    Rules trigger on the Gamma price; the sell fills at the best bid. A sell the
+    guard refuses (kill switch, price outside 0.01-0.99) or one with no bids is
+    left for settlement; it does not stop the other exits.
     """
     sold = []
     for token in list(guard.broker.positions):
@@ -99,7 +116,11 @@ def apply_exit_rules(guard: Guard, lookup: MarketLookup = gamma_market_for_token
             continue
         reason, shares = rule
         try:
-            sold.append(guard.sell(token, shares, price, reason=reason,
+            bid = quote(token, "SELL")
+        except (NoLiquidity, httpx.HTTPError):
+            continue
+        try:
+            sold.append(guard.sell(token, shares, bid, reason=reason,
                                    context={"market_id": market.get("id"),
                                             "question": market.get("question")}))
         except Refused:
