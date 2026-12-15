@@ -1,6 +1,7 @@
 from agents.application.executor import Executor as Agent
 from agents.polymarket.gamma import GammaMarketClient as Gamma
 from agents.polymarket.polymarket import Polymarket
+from agents.application.portfolio import gamma_market_for_token, settle_resolved
 from guardrails import Refused, run_bounded
 
 import ast
@@ -8,11 +9,13 @@ import shutil
 
 
 class Trader:
-    def __init__(self, polymarket=None, agent=None, gamma=None):
+    def __init__(self, polymarket=None, agent=None, gamma=None,
+                 market_lookup=gamma_market_for_token):
         self.polymarket = polymarket or Polymarket()
         self.gamma = gamma or Gamma()
         # Share one Polymarket (and therefore one Guard / PaperBroker) with the agent.
         self.agent = agent or Agent(polymarket=self.polymarket)
+        self.market_lookup = market_lookup
 
     @property
     def decision_log(self):
@@ -55,6 +58,14 @@ class Trader:
         risk refusals are never retried. Every outcome lands in the decision log.
 
         """
+        # Settle first so the daily-loss cap sees today's losses. If that
+        # fails, don't trade on stale numbers (fail closed).
+        try:
+            self.maintain_positions()
+        except Exception as e:
+            self._log("error", stage="maintain", error=f"{type(e).__name__}: {e}")
+            print(f"Not trading: could not settle positions: {e}")
+            return None
         try:
             return run_bounded(self._one_best_trade_attempt, attempts, delay)
         except Refused as e:
@@ -125,8 +136,9 @@ class Trader:
             print(f"Error at {stage}: {e}")
             raise
 
-    def maintain_positions(self):
-        pass
+    def maintain_positions(self) -> list:
+        """Settle paper positions in markets that have resolved."""
+        return settle_resolved(self.polymarket.guard, self.market_lookup)
 
     def incentive_farm(self):
         pass

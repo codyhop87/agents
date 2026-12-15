@@ -25,15 +25,22 @@ class PaperBroker:
     log_path: str = "paper_trades.jsonl"
     cash: float = 100.0
     positions: dict = field(default_factory=dict)  # token_id -> (shares, cost)
+    settlements: list = field(default_factory=list)  # SETTLE records, in order
 
     def __post_init__(self):
         # Restore state from previous runs so cash, exposure and daily caps
         # survive process restarts (cron, CLI). The log is the source of truth.
-        for rec in self.fills():
-            self._apply(rec["token"], rec["usd"], rec["shares"])
+        for rec in self.records():
+            if rec.get("side") == "BUY":
+                self._apply(rec["token"], rec["usd"], rec["shares"])
+            elif rec.get("side") == "SETTLE":
+                self._apply_settle(rec)
 
     def fills(self) -> list:
-        """All fills recorded in the log. A corrupt line raises: fail closed."""
+        return [r for r in self.records() if r.get("side") == "BUY"]
+
+    def records(self) -> list:
+        """All records in the log. A corrupt line raises: fail closed."""
         path = Path(self.log_path)
         if not path.exists():
             return []
@@ -46,8 +53,7 @@ class PaperBroker:
                     rec = json.loads(line)
                 except json.JSONDecodeError as e:
                     raise ValueError(f"{self.log_path}:{n} is corrupt: {e}") from e
-                if rec.get("side") == "BUY":
-                    out.append(rec)
+                out.append(rec)
         return out
 
     def _apply(self, token_id: str, usd: float, shares: float) -> None:
@@ -64,8 +70,59 @@ class PaperBroker:
             f.write(json.dumps(rec) + "\n")
         return rec
 
+    def _apply_settle(self, rec: dict) -> None:
+        self.positions.pop(rec["token"], None)
+        self.cash += rec["payout"]
+        self.settlements.append(rec)
+
+    def settle(self, token_id: str, payout_per_share: float) -> dict:
+        """Close a position at the market's final price ($1 win, $0 loss)."""
+        if token_id not in self.positions:
+            raise KeyError(f"no open position in {token_id}")
+        if not 0.0 <= payout_per_share <= 1.0:
+            raise ValueError(f"payout {payout_per_share} outside [0, 1]")
+        shares, cost = self.positions[token_id]
+        payout = shares * payout_per_share
+        rec = {"ts": time.time(), "side": "SETTLE", "token": token_id,
+               "shares": shares, "cost": cost,
+               "payout_per_share": payout_per_share, "payout": payout,
+               "pnl": payout - cost}
+        with open(self.log_path, "a") as f:
+            f.write(json.dumps(rec) + "\n")
+        self._apply_settle(rec)
+        return rec
+
     def exposure(self) -> float:
         return sum(c for _, c in self.positions.values())
+
+    def realized_pnl(self, day: str | None = None) -> float:
+        """Settled P&L, all time or for one local date (YYYY-MM-DD)."""
+        return sum(r["pnl"] for r in self.settlements
+                   if day is None or _day(r["ts"]) == day)
+
+    def snapshot(self, prices: dict) -> dict:
+        """Mark open positions to `prices` (token -> price; missing = unpriced)."""
+        rows, value, unrealized = [], 0.0, 0.0
+        for token, (shares, cost) in self.positions.items():
+            price = prices.get(token)
+            row = {"token": token, "shares": shares, "cost": cost, "price": price,
+                   "value": None, "unrealized_pnl": None}
+            if price is not None:
+                row["value"] = shares * price
+                row["unrealized_pnl"] = row["value"] - cost
+                value += row["value"]
+                unrealized += row["unrealized_pnl"]
+            rows.append(row)
+        all_priced = all(r["price"] is not None for r in rows)
+        return {"cash": self.cash, "positions": rows, "cost_basis": self.exposure(),
+                "market_value": value if all_priced else None,
+                "unrealized_pnl": unrealized if all_priced else None,
+                "realized_pnl": self.realized_pnl(),
+                "equity": self.cash + value if all_priced else None}
+
+
+def _day(ts: float) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
 
 
 class DecisionLog:
@@ -89,17 +146,18 @@ class Guard:
         self.day = time.strftime("%Y-%m-%d")
         # Count fills already made today (by earlier runs) toward the daily cap.
         self.trades_today = sum(
-            1 for r in broker.fills()
-            if time.strftime("%Y-%m-%d", time.localtime(r["ts"])) == self.day
+            1 for r in broker.fills() if _day(r["ts"]) == self.day
         )
-        # PaperBroker never sells or settles, so there are no realized losses
-        # to restore yet; this stays 0 until settlement is modelled.
-        self.realized_loss_today = 0.0
+
+    @property
+    def realized_loss_today(self) -> float:
+        """Net settled loss today (0 if today's settlements are net positive)."""
+        return max(0.0, -self.broker.realized_pnl(time.strftime("%Y-%m-%d")))
 
     def _roll_day(self):
         today = time.strftime("%Y-%m-%d")
         if today != self.day:
-            self.day, self.trades_today, self.realized_loss_today = today, 0, 0.0
+            self.day, self.trades_today = today, 0
 
     def place(self, token_id: str, requested_usd: float, price: float,
               context: dict | None = None) -> dict:

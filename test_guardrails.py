@@ -87,3 +87,42 @@ def test_corrupt_trade_log_fails_closed():
         f.write('{"ts": 1, "side": "BU\n')               # truncated write
     with pytest.raises(ValueError, match="corrupt"):
         PaperBroker(log_path=g.broker.log_path)
+
+
+# --- settlement / P&L ------------------------------------------------------
+
+def test_settle_win_pays_one_dollar_per_share():
+    g = make()
+    g.place("a", 5, 0.5)                               # 10 shares for $5
+    rec = g.broker.settle("a", 1.0)
+    assert rec["pnl"] == 5.0 and g.broker.cash == 105.0
+    assert g.broker.positions == {} and g.broker.exposure() == 0
+
+
+def test_settled_loss_trips_daily_loss_cap():
+    g = make(max_daily_loss_usd=4)
+    g.place("a", 5, 0.5)
+    g.broker.settle("a", 0.0)                          # lose the $5
+    assert g.realized_loss_today == 5.0
+    with pytest.raises(Refused, match="daily loss cap"):
+        g.place("b", 1, 0.5)
+
+
+def test_settlement_survives_restart():
+    g = make(max_daily_loss_usd=4)
+    g.place("a", 5, 0.5)
+    g.broker.settle("a", 0.0)
+    b2 = PaperBroker(log_path=g.broker.log_path)
+    assert b2.cash == 95.0 and b2.positions == {} and b2.realized_pnl() == -5.0
+    with pytest.raises(Refused, match="daily loss cap"):
+        Guard(b2, Limits(max_daily_loss_usd=4)).place("b", 1, 0.5)
+
+
+def test_snapshot_marks_to_market():
+    g = make()
+    g.place("a", 5, 0.5)
+    snap = g.broker.snapshot({"a": 0.6})
+    assert snap["market_value"] == pytest.approx(6.0)
+    assert snap["unrealized_pnl"] == pytest.approx(1.0)
+    assert snap["equity"] == pytest.approx(101.0)
+    assert g.broker.snapshot({})["equity"] is None     # unpriced: don't guess

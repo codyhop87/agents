@@ -146,10 +146,11 @@ class FakeAgent:
         return d, d.size_fraction * self.pm.guard.broker.cash
 
 
-def make_trader(pm, **kw):
+def make_trader(pm, lookup=None, **kw):
     pm.get_all_tradeable_events = lambda: ["event"]
     agent = FakeAgent(pm, **kw)
-    t = Trader(polymarket=pm, agent=agent, gamma=object())
+    t = Trader(polymarket=pm, agent=agent, gamma=object(),
+               market_lookup=lookup or (lambda token: None))
     return t, agent
 
 
@@ -236,3 +237,47 @@ def test_market_mapping_skips_closed_and_incomplete_markets(env):
     ex.gamma, ex.polymarket = FakeGamma(), pm
     markets = ex.map_filtered_events_to_markets([(FakeEvent(), 0.1)])
     assert [m["id"] for m in markets] == [1]
+
+
+# --- portfolio: settlement & reporting --------------------------------------
+
+def gamma_market(closed=False, resolved=False, prices=("0.30", "0.70")):
+    return {"id": 42, "question": "Will it rain?", "closed": closed,
+            "umaResolutionStatus": "resolved" if resolved else None,
+            "outcomes": '["Yes", "No"]', "outcomePrices": json.dumps(list(prices)),
+            "clobTokenIds": '["TOKEN_YES", "TOKEN_NO"]'}
+
+
+def test_settle_resolved_only_settles_resolved_markets(env):
+    from agents.application.portfolio import settle_resolved
+    pm, log = env
+    pm.execute_market_order(MARKET, 3, "Yes")           # 10 sh @ 0.30
+    assert settle_resolved(pm.guard, lambda t: gamma_market(closed=True)) == []
+    (rec,) = settle_resolved(pm.guard,
+                             lambda t: gamma_market(True, True, ("1", "0")))
+    assert rec["pnl"] == pytest.approx(7.0)
+    assert pm.guard.broker.positions == {}
+    assert read_log(log)[-1]["status"] == "settled"
+
+
+def test_report_marks_positions(env):
+    from agents.application.portfolio import format_report, report
+    pm, _ = env
+    pm.execute_market_order(MARKET, 3, "Yes")
+    snap = report(pm.guard.broker, lambda t: gamma_market(prices=("0.60", "0.40")))
+    assert snap["unrealized_pnl"] == pytest.approx(3.0)
+    assert snap["positions"][0]["market"] == "Will it rain? [Yes]"
+    assert "+3.00 vs start" in format_report(snap)
+
+
+def test_trader_does_not_trade_if_settlement_check_fails(env):
+    pm, log = env
+    pm.execute_market_order(MARKET, 1, "Yes")           # an open position
+
+    def down(token):
+        raise ConnectionError("gamma down")
+
+    t, agent = make_trader(pm, lookup=down)
+    assert t.one_best_trade(delay=0) is None
+    assert agent.calls == 0
+    assert read_log(log)[-1] == read_log(log)[-1] | {"status": "error", "stage": "maintain"}
