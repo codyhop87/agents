@@ -200,3 +200,26 @@ def test_sell_loss_counts_toward_daily_loss_cap_and_survives_restart():
     assert b2.cash == pytest.approx(97.0) and b2.positions == {}
     with pytest.raises(Refused, match="daily loss"):
         Guard(b2, Limits(max_daily_loss_usd=2)).place("b", 1, 0.5)
+
+
+# --- limits from environment ---------------------------------------------------
+
+def test_limits_from_env_overrides_and_defaults():
+    L = Limits.from_env({"MAX_TRADES_PER_DAY": "20", "MAX_OPEN_EXPOSURE_USD": "60",
+                         "MAX_TRADE_USD": "", "STOP_LOSS_PCT": "off"})
+    assert L.max_trades_per_day == 20 and L.max_open_exposure_usd == 60.0
+    assert L.max_trade_usd == Limits().max_trade_usd     # empty -> default
+    assert L.stop_loss_pct is None and L.take_profit_price == 0.95
+
+
+@pytest.mark.parametrize("env", [
+    {"MAX_TRADES_PER_DAY": "twenty"},
+    {"MAX_TRADES_PER_DAY": "2.5"},
+    {"MAX_OPEN_EXPOSURE_USD": "-5"},
+    {"MAX_TRADE_USD": "0"},
+    {"TAKE_PROFIT_PRICE": "1.5"},
+    {"MAX_TRADE_USD": "off"},            # only exit rules can be turned off
+])
+def test_limits_from_env_rejects_bad_values(env):
+    with pytest.raises(ValueError):
+        Limits.from_env(env)

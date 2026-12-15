@@ -6,8 +6,9 @@ The agent never sees a private key, and nothing is sent to an exchange
 unless you deliberately swap PaperBroker for a live broker later.
 """
 import json
+import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 
@@ -22,6 +23,40 @@ class Limits:
     # Exit rules applied before each trade (None disables a rule):
     stop_loss_pct: float | None = 0.5      # sell if value <= 50% of cost
     take_profit_price: float | None = 0.95  # sell once price >= 0.95
+
+    # Field -> environment variable. Empty/unset keeps the default above.
+    ENV = {"max_trade_usd": "MAX_TRADE_USD",
+           "max_open_exposure_usd": "MAX_OPEN_EXPOSURE_USD",
+           "max_market_exposure_usd": "MAX_MARKET_EXPOSURE_USD",
+           "max_daily_loss_usd": "MAX_DAILY_LOSS_USD",
+           "max_trades_per_day": "MAX_TRADES_PER_DAY",
+           "stop_loss_pct": "STOP_LOSS_PCT",
+           "take_profit_price": "TAKE_PROFIT_PRICE"}
+
+    @classmethod
+    def from_env(cls, env=None) -> "Limits":
+        """Build limits from environment variables. Invalid values raise
+        (fail closed) rather than silently fall back."""
+        env = os.environ if env is None else env
+        kw = {}
+        for f in fields(cls):
+            name = cls.ENV.get(f.name)
+            raw = (env.get(name) or "").strip() if name else ""
+            if not raw:
+                continue
+            if f.name in ("stop_loss_pct", "take_profit_price") and raw.lower() in ("off", "none"):
+                kw[f.name] = None
+                continue
+            try:
+                val = int(raw) if f.name == "max_trades_per_day" else float(raw)
+            except ValueError:
+                raise ValueError(f"{name}={raw!r} is not a number")
+            if val <= 0:
+                raise ValueError(f"{name} must be positive, got {raw}")
+            if f.name in ("stop_loss_pct", "take_profit_price") and val > 1:
+                raise ValueError(f"{name} must be at most 1, got {raw}")
+            kw[f.name] = val
+        return cls(**kw)
 
 
 @dataclass

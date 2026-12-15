@@ -25,7 +25,7 @@ from py_clob_client.order_builder.constants import BUY
 
 from agents.utils.objects import SimpleMarket, SimpleEvent
 from agents.utils.trading import price_for_outcome, token_id_for_outcome
-from guardrails import DecisionLog, Guard, PaperBroker
+from guardrails import DecisionLog, Guard, Limits, PaperBroker
 
 load_dotenv()
 
@@ -81,6 +81,7 @@ class Polymarket:
         # Every order goes through risk limits into a paper broker.
         self.guard = guard or Guard(
             PaperBroker(log_path=os.getenv("PAPER_TRADES_LOG") or "paper_trades.jsonl"),
+            Limits.from_env(),
             decision_log=DecisionLog(os.getenv("DECISIONS_LOG") or "decisions.jsonl"),
         )
 

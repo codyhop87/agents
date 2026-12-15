@@ -11,7 +11,7 @@ from typing import Callable
 
 import httpx
 
-from guardrails import DecisionLog, Guard, PaperBroker, Refused
+from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
 GAMMA_MARKETS = "https://gamma-api.polymarket.com/markets"
 
@@ -152,8 +152,11 @@ def format_report(snap: dict, starting_cash: float = 100.0) -> str:
 
 
 if __name__ == "__main__":
+    from dotenv import load_dotenv
+
+    load_dotenv()
     broker = PaperBroker(log_path=os.getenv("PAPER_TRADES_LOG") or "paper_trades.jsonl")
-    guard = Guard(broker, decision_log=DecisionLog(os.getenv("DECISIONS_LOG") or "decisions.jsonl"))
+    guard = Guard(broker, Limits.from_env(), decision_log=DecisionLog(os.getenv("DECISIONS_LOG") or "decisions.jsonl"))
     for rec in settle_resolved(guard):
         print(f'settled {rec["token"][:12]}…  pnl {rec["pnl"]:+.2f}')
     if "--exits" in sys.argv:

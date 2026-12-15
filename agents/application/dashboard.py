@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -20,6 +21,7 @@ from pydantic import BaseModel, Field
 from agents.application.portfolio import gamma_market_for_token, token_price, _as_list
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
+load_dotenv()
 HOST = "127.0.0.1"
 PORT = int(os.getenv("DASHBOARD_PORT") or 8765)
 HTML = Path(__file__).with_name("dashboard.html")
@@ -39,7 +41,7 @@ def decisions_path() -> str:
 
 
 def load_guard() -> Guard:
-    return Guard(PaperBroker(log_path=trades_path()), Limits(),
+    return Guard(PaperBroker(log_path=trades_path()), Limits.from_env(),
                  decision_log=DecisionLog(decisions_path()))
 
 

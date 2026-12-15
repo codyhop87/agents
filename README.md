@@ -139,6 +139,11 @@ python -m agents.application.portfolio [--exits]   # settle resolved markets, P&
 python -m agents.application.dashboard             # http://127.0.0.1:8765
 ```
 
+Limits are set in `.env` (`MAX_TRADES_PER_DAY`, `MAX_OPEN_EXPOSURE_USD`, ...;
+see `.env.example`). To run a paper trade every 2 hours from 8:00 to 22:00 on
+macOS: `scripts/bash/schedule-paper-trading.sh install` (`uninstall`, `status`);
+output goes to `logs/paper-trade.log`.
+
 ## Architecture
 
 The Polymarket Agents architecture features modular components that can be maintained and extended by individual community members.
