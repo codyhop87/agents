@@ -6,32 +6,15 @@
 <title>Paper trading dashboard</title>
 <style>
 .viz-root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface-1: #ffffff;
-  --text-primary: #191919; --text-secondary: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-  --series-1: #257de0; --series-1-track: #cce3fd;
-  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
-  --up-text: #006c10; --down-text: #b42324;
-  --wash: rgba(11,11,11,0.04);
-}
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .viz-root {
-    color-scheme: dark;
-    --page: #0b0b0b; --surface-1: #191919;
-    --text-primary: #efefef; --text-secondary: #9c9c9c;
-    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-    --series-1: #338ced; --series-1-track: #0e3d7e;
-    --up-text: #53c556; --down-text: #f07a7b; --wash: rgba(255,255,255,0.05);
-  }
-}
-:root[data-theme="dark"] .viz-root {
   color-scheme: dark;
-  --page: #0b0b0b; --surface-1: #191919;
-  --text-primary: #efefef; --text-secondary: #9c9c9c;
-  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --page: #070b1a; --surface-1: #0f1630; --surface-2: #141d3d;
+  --text-primary: #e6ebff; --text-secondary: #8e9ac6;
+  --grid: #1d2748; --axis: #34406a; --border: rgba(110,150,255,0.22);
   --series-1: #338ced; --series-1-track: #0e3d7e;
-  --up-text: #53c556; --down-text: #f07a7b; --wash: rgba(255,255,255,0.05);
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --up-text: #53c556; --down-text: #f07a7b;
+  --wash: rgba(120,160,255,0.06);
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -108,90 +91,144 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
 }
 .tooltip b { font-weight: 600; }
 .empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
-/* ---------- desk scene: high-rise office, seen from behind ---------- */
-.scene-root {
-  --wall: #e9e4dc; --frame: #2a2f38; --sill: #d9d3c9;
-  --desk-far: #c69c74; --desk-near: #9b6f49; --desk-edge: #6e4b30; --floor: #4a4f57;
-  --hoodie: #4f6bd8; --hoodie-hi: #7591f2; --hoodie-dark: #3c55b8;
-  --hair: #2e211b; --hair-hi: #5e4636; --skin: #e8b892; --skin-shade: #cf9a73;
-  --bezel: #1d2128; --screen: #0d1726; --screen-ink: #a8dcff; --screen-dim: #5f80a0;
-  --note-1: #ffe58a; --note-2: #ffc1d4; --note-3: #b8f0c8; --steam: #9c958c;
-  --rim: #ffe3b0; --win-light: #fff3d6; --shadow: rgba(0,0,0,.14);
+/* ---------- the station (pixel-art base) ---------- */
+.station {
+  display: grid; gap: 12px; max-width: 1480px; margin: 0 auto;
+  grid-template-columns: 250px minmax(0, 1fr) 300px;
+  grid-template-areas: "top top top" "crew map comms" "nav nav nav";
+  font-family: var(--mono);
 }
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .scene-root {
-    --wall: #232633; --sill: #2d3140; --desk-far: #6b4a33; --desk-near: #4a3222; --desk-edge: #33231a;
-    --floor: #16181e; --steam: #d8d8d8; --shadow: rgba(0,0,0,.4);
-  }
+@media (max-width: 1150px) {
+  .station { grid-template-columns: 1fr; grid-template-areas: "top" "map" "crew" "comms" "nav"; }
 }
-:root[data-theme="dark"] .scene-root {
-  --wall: #232633; --sill: #2d3140; --desk-far: #6b4a33; --desk-near: #4a3222; --desk-edge: #33231a;
-  --floor: #16181e; --steam: #d8d8d8; --shadow: rgba(0,0,0,.4);
+.panel {
+  background: linear-gradient(180deg, #111a38, #0b1228); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
 }
-.scene-wrap { max-width: 1100px; margin: 0 auto; }
-.scene-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.scene {
-  position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
-  background: var(--wall); box-shadow: 0 10px 30px var(--shadow);
+.panel-title {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border);
+  font: 700 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-secondary);
 }
-.scene svg { display: block; width: 100%; height: auto; }
-.scene svg { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-.scene svg [hidden] { display: none; }   /* the hidden attribute does nothing on SVG by default */
+.panel-title .count { margin-left: auto; color: var(--text-primary); letter-spacing: 0; }
 
-/* city (colors set per time of day from JS) */
-#city .bldg.far { fill: var(--c-far); } #city .bldg.mid { fill: var(--c-mid); } #city .bldg.near { fill: var(--c-near); }
-#city .side.mid { fill: var(--c-mid-side); } #city .side.near { fill: var(--c-near-side); }
-#city .win { fill: var(--c-win); opacity: var(--c-win-op); }
-#city .win.lit { fill: var(--c-win-lit); opacity: var(--c-lit-op); }
+/* top bar */
+.topbar { grid-area: top; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; }
+.topbar .actions { display: flex; gap: 6px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .12em; font-size: 14px; text-transform: uppercase; }
+.brand .logo { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px;
+  background: #5b8cff; color: #070b1a; font-size: 13px; box-shadow: 0 0 10px #5b8cff; }
+.brand-sub { display: flex; gap: 10px; align-items: center; margin-top: 3px; letter-spacing: 0; font-weight: 400; }
+.online { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em;
+  color: #4dff88; text-transform: uppercase; }
+.online::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.online.halted { color: #ff5470; }
+.paper-badge { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary);
+  border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
+.stats { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.stat { border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; background: rgba(5,8,26,.6); }
+.stat small { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--text-secondary); text-transform: uppercase; }
+.stat b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.btn {
+  font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-primary);
+  background: #16204a; border: 1px solid #3b4f9a; border-radius: 4px; padding: 7px 11px; cursor: pointer;
+}
+.btn:hover { background: #1d2a5e; }
+.btn:focus-visible, .room:focus-visible, .crew-item:focus-visible, .nav button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.btn.primary { border-color: #4dff88; color: #4dff88; box-shadow: 0 0 8px rgba(77,255,136,.35) inset; }
+.btn.danger { border-color: #ff5470; color: #ff8a9c; }
 
-#monitor { cursor: pointer; outline: none; }
-#monitor .screen-glow { transition: opacity .2s; opacity: 0; }
-#monitor:hover .screen-glow, #monitor:focus-visible .screen-glow { opacity: .9; }
-#monitor:focus-visible .bezel { stroke: #9fd3ff; stroke-width: 3; }
-.open-hint { opacity: 0; transition: opacity .2s; }
-#monitor:hover .open-hint, #monitor:focus-visible .open-hint { opacity: 1; }
-.bubble {
-  position: absolute; max-width: 34%; transform: translate(-88%, -100%);
-  background: #fff; color: #191919; border-radius: 14px; padding: 9px 12px; font-size: 13px; line-height: 1.35;
-  box-shadow: 0 4px 14px rgba(0,0,0,.22); pointer-events: none;
+/* crew sidebar */
+.crew { grid-area: crew; align-self: start; }
+.crew-list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px; }
+.crew-item {
+  width: 100%; text-align: left; display: grid; grid-template-columns: 26px 1fr; gap: 2px 9px; align-items: start;
+  background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 7px 8px; cursor: pointer;
+  color: var(--text-primary); font: inherit;
 }
-.bubble::after {
-  content: ""; position: absolute; right: 9%; bottom: -9px; border: 9px solid transparent;
-  border-top-color: #fff; border-bottom: 0;
-}
-.bubble small { display: block; color: #666; margin-top: 2px; }
-.scene-caption { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; margin-top: 12px; color: var(--text-secondary); font-size: 13px; }
-.scene-caption b { color: var(--text-primary); font-weight: 600; font-size: 15px; }
-.hint { margin-left: auto; }
-.hint kbd { font: inherit; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }
+.crew-item:hover, .crew-item.sel { background: rgba(120,160,255,.07); border-color: var(--c); }
+.avatar { grid-row: span 2; width: 26px; height: 26px; border-radius: 4px; background: var(--c); color: #070b1a;
+  display: grid; place-items: center; font-weight: 800; font-size: 12px; box-shadow: 0 0 8px var(--c); }
+.crew-name { font-size: 12px; font-weight: 800; letter-spacing: .08em; color: var(--c); display: flex; gap: 6px; align-items: center; }
+.crew-name small { color: var(--text-secondary); font-weight: 500; letter-spacing: 0; font-size: 10.5px; }
+.crew-name .dot { width: 6px; height: 6px; border-radius: 50%; background: #4dff88; margin-left: auto; flex: none; }
+.crew-name .dot.busy { background: #ffd23f; } .crew-name .dot.off { background: #ff5470; } .crew-name .dot.idle { background: #6b7699; }
+.crew-line { font-size: 11px; color: var(--text-secondary); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* animations (off for reduced motion) */
-@keyframes type { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
-@keyframes mouse { 0%,100% { transform: translate(0,0); } 30% { transform: translate(3px,-1px); } 60% { transform: translate(-2px,1px); } }
-@keyframes steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateY(-14px); } }
-@keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(1.5px); } }
-@keyframes zz { 0% { opacity: 0; transform: translate(0,0) scale(.8); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(14px,-26px) scale(1.15); } }
-@keyframes cursor { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
-@keyframes sweat { 0%,100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(3px); opacity: 1; } }
-@keyframes pump { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-@keyframes scratch { 0%,100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
-@keyframes beacon { 0%,70%,100% { opacity: .15; } 80%,90% { opacity: 1; } }
-.typing { animation: type .34s ease-in-out infinite; }
-.mouse-hand { animation: mouse 2.2s ease-in-out infinite; }
-.steam path { animation: steam 2.6s ease-out infinite; }
-.steam path:nth-child(2) { animation-delay: .9s; } .steam path:nth-child(3) { animation-delay: 1.7s; }
-.head { animation: bob 1.4s ease-in-out infinite; }
-.cursor { animation: cursor 1s steps(1) infinite; }
-.zz text { animation: zz 2.4s ease-out infinite; } .zz text:nth-child(2) { animation-delay: .8s; } .zz text:nth-child(3) { animation-delay: 1.6s; }
-.sweat { animation: sweat 1.6s ease-in-out infinite; }
-.pump { animation: pump .7s ease-in-out infinite; }
-.scratch { animation: scratch .45s ease-in-out infinite; }
-.beacon { animation: beacon 2s infinite; }
-#trader.asleep .head { animation: none; transform: translate(4px, 8px) rotate(18deg); transform-origin: 390px 296px; }
-#trader.asleep .typing, #trader.asleep .mouse-hand { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .typing, .mouse-hand, .steam path, .head, .cursor, .zz text, .sweat, .pump, .scratch, .beacon { animation: none !important; }
+/* map */
+.map-wrap { grid-area: map; position: relative; padding: 12px; align-self: start; }
+.map {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; position: relative;
+  background:
+    linear-gradient(rgba(91,140,255,.05) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, rgba(91,140,255,.05) 1px, transparent 1px) 0 0 / 16px 16px;
 }
+.room {
+  --c: #5b8cff; position: relative; padding: 0; border: 3px solid var(--c); border-radius: 5px; background: #000;
+  display: flex; flex-direction: column; overflow: hidden; cursor: pointer; font: inherit; color: inherit; text-align: left;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 0 1px rgba(0,0,0,.6);
+  transition: transform .12s, box-shadow .12s, filter .3s;
+}
+.room:hover { transform: translateY(-2px); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 80%, transparent); }
+.room.sel { box-shadow: 0 0 0 2px #fff, 0 0 26px var(--c); }
+.room canvas { display: block; width: 100%; aspect-ratio: 96 / 60; image-rendering: pixelated; }
+.room-head {
+  display: flex; align-items: center; gap: 8px; padding: 4px 7px; white-space: nowrap; overflow: hidden;
+  background: color-mix(in srgb, var(--c) 16%, #070b1a); border-bottom: 2px solid var(--c);
+  font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+}
+.room .tag { color: #fff; flex: none; }
+.room .pill { margin-left: auto; color: var(--c); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.room.alert { animation: alert 1.2s ease-in-out infinite; }
+@keyframes alert { 50% { box-shadow: 0 0 26px #ff5470, inset 0 0 18px rgba(255,84,112,.35); } }
+.halted .room { filter: saturate(.35) brightness(.75); }
+/* conduits between rooms */
+.map::before, .map::after { content: ""; position: absolute; pointer-events: none; z-index: 0; opacity: .5;
+  background: repeating-linear-gradient(90deg, #5b8cff 0 6px, transparent 6px 10px); height: 2px; left: 0; right: 0; }
+.map::before { top: 33.3%; } .map::after { top: 66.6%; }
+
+/* room popup */
+.popup {
+  --c: #5b8cff; position: absolute; z-index: 5; width: 300px; padding: 12px; border: 2px solid var(--c); border-radius: 6px;
+  background: linear-gradient(180deg, #121c3e, #0a1126); box-shadow: 0 0 24px color-mix(in srgb, var(--c) 45%, transparent), 0 12px 30px rgba(0,0,0,.6);
+}
+.popup-head { display: flex; align-items: center; gap: 9px; }
+.popup-head .avatar { grid-row: auto; }
+.popup-head h3 { margin: 0; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
+.popup-head .lv { font-size: 10px; border: 1px solid var(--c); color: var(--c); border-radius: 3px; padding: 1px 5px; }
+.popup-head .x { margin-left: auto; background: none; border: 0; color: var(--text-secondary); cursor: pointer; font: 700 14px var(--mono); }
+.popup .sub2 { font-size: 11px; color: var(--text-secondary); margin: 2px 0 10px 35px; }
+.popup .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.popup .box { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; background: rgba(5,8,26,.55); }
+.popup .box small { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--text-secondary); text-transform: uppercase; }
+.popup .box b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.popup .box b.ok { color: #4dff88; } .popup .box b.bad { color: #ff8a9c; } .popup .box b.warn { color: #ffd23f; }
+.popup .info { font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; margin: 4px 0 8px; }
+.popup .actions { display: flex; gap: 6px; }
+.popup .actions .btn { flex: 1; }
+
+/* comms */
+.comms { grid-area: comms; align-self: start; }
+.msgs { list-style: none; margin: 0; padding: 8px 10px; display: grid; gap: 10px; max-height: 560px; overflow: auto; }
+.msg { display: grid; grid-template-columns: 22px 1fr; gap: 1px 8px; }
+.msg .avatar { width: 22px; height: 22px; font-size: 10px; box-shadow: none; }
+.msg .who { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--c); }
+.msg .who time { color: var(--text-secondary); font-weight: 500; letter-spacing: 0; margin-left: 6px; }
+.msg p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #c9d2f2; overflow-wrap: anywhere; }
+
+/* bottom nav */
+.nav { grid-area: nav; display: flex; justify-content: center; gap: 4px; padding: 6px; flex-wrap: wrap; }
+.nav button {
+  display: grid; justify-items: center; gap: 2px; min-width: 92px; padding: 6px 10px; cursor: pointer;
+  background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text-secondary);
+  font: 700 10px var(--mono); letter-spacing: .12em; text-transform: uppercase;
+}
+.nav button i { font-style: normal; font-size: 16px; color: var(--text-primary); }
+.nav button:hover { border-color: var(--border); color: var(--text-primary); }
+.nav button.help i { color: #ff5470; }
+.help-text { max-width: 760px; margin: 0 auto; padding: 0 14px 12px; font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+
+@media (prefers-reduced-motion: reduce) { .room.alert { animation: none; } .room, .room:hover { transition: none; transform: none; } }
 
 /* dashboard sheet */
 .dash {
@@ -202,200 +239,70 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
 @keyframes zoom-in { from { transform: scale(.18); opacity: 0; border-radius: 40px; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dash.opening { animation: none; } }
 
+.dash h1, .dash h2 { font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+.dash h1 { font-size: 16px; } .dash h2 { font-size: 12.5px; color: #cfd8ff; }
+.dash .card { border-radius: 6px; background: linear-gradient(180deg, #111a38, #0d1530); box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+.dash .hero { font-family: var(--mono); font-weight: 700; letter-spacing: -.02em; }
+.dash button { font-family: var(--mono); font-size: 12px; background: #16204a; border-color: #3b4f9a; border-radius: 4px; }
+.dash button:hover { background: #1d2a5e; }
+.dash .badge { font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; border-radius: 3px; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none; }
 </style>
 </head>
 <body>
 <div class="viz-root">
-  <main class="scene-wrap scene-root" id="desk">
-    <div class="scene-top">
-      <h1>Paper trading</h1>
-      <span class="badge">Paper only · no real orders</span>
-      <span class="spacer"></span>
-      <button id="theme-desk" title="Toggle light/dark">◐</button>
-    </div>
-    <div class="scene" id="scene">
-      <svg viewBox="0 0 800 520" role="img" aria-labelledby="scene-title">
-        <title id="scene-title">A trader at his desk in a high-rise office, seen from behind, looking out over the city. Click his computer to open the dashboard.</title>
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop id="sky-top" offset="0" stop-color="#6fb8f2"/><stop id="sky-bot" offset="1" stop-color="#d4ecff"/></linearGradient>
-          <linearGradient id="glass-sheen" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/>
-            <stop offset=".47" stop-color="#fff" stop-opacity=".12"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/>
-            <stop offset=".62" stop-color="#fff" stop-opacity=".06"/><stop offset=".66" stop-color="#fff" stop-opacity="0"/>
-          </linearGradient>
-          <linearGradient id="desk-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--desk-far)"/><stop offset="1" stop-color="var(--desk-near)"/></linearGradient>
-          <linearGradient id="window-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--win-light)" stop-opacity=".45"/><stop offset="1" stop-color="var(--win-light)" stop-opacity="0"/></linearGradient>
-          <radialGradient id="hair-g" cx=".42" cy=".28" r=".8"><stop offset="0" stop-color="var(--hair-hi)"/><stop offset="1" stop-color="var(--hair)"/></radialGradient>
-          <radialGradient id="hoodie-g" cx=".5" cy=".1" r=".95"><stop offset="0" stop-color="var(--hoodie-hi)"/><stop offset="1" stop-color="var(--hoodie)"/></radialGradient>
-          <linearGradient id="chair-g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#17191e"/><stop offset=".5" stop-color="#3a3f49"/><stop offset="1" stop-color="#17191e"/></linearGradient>
-          <linearGradient id="bezel-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c313a"/><stop offset="1" stop-color="var(--bezel)"/></linearGradient>
-          <radialGradient id="screen-spill" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6cc4ff" stop-opacity=".32"/><stop offset="1" stop-color="#6cc4ff" stop-opacity="0"/></radialGradient>
-          <filter id="soft-shadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".3"/></filter>
-          <clipPath id="win-clip"><rect x="40" y="24" width="720" height="292"/></clipPath>
-          <clipPath id="screen-clip"><rect x="350" y="160" width="280" height="148" rx="3"/></clipPath>
-        </defs>
+  <main class="station" id="station">
+    <section class="panel topbar" aria-label="Station status">
+      <div class="brand"><span class="logo" aria-hidden="true">◆</span>
+        <div><div>Paper Desk Station</div>
+          <div class="brand-sub"><span class="online" id="st-online">Station online</span><span class="paper-badge">Paper only · no real orders</span></div></div></div>
+      <div class="stats">
+        <div class="stat"><small>Equity</small><b id="st-equity">–</b></div>
+        <div class="stat"><small>P&amp;L</small><b id="st-pnl">–</b></div>
+        <div class="stat"><small>Cash</small><b id="st-cash">–</b></div>
+        <div class="stat"><small>Trades today</small><b id="st-trades">–</b></div>
+        <div class="stat"><small>Exposure</small><b id="st-exposure">–</b></div>
+        <div class="stat"><small>Next run</small><b id="st-next">–</b></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="st-open">Dashboard ↗</button>
+      <button class="btn danger" id="st-kill">Halt</button></div>
+    </section>
 
-        <rect width="800" height="520" fill="var(--wall)"/>
+    <aside class="panel crew" aria-label="Crew">
+      <div class="panel-title">Crew <span class="count" id="crew-count"></span></div>
+      <ul class="crew-list" id="crew-list"></ul>
+    </aside>
 
-        <!-- floor-to-ceiling window onto the city -->
-        <g clip-path="url(#win-clip)">
-          <rect x="40" y="24" width="720" height="292" fill="url(#sky)"/>
-          <g id="stars" fill="#fff">
-            <circle cx="90" cy="50" r="1.3"/><circle cx="160" cy="84" r="1"/><circle cx="230" cy="40" r="1.5"/><circle cx="330" cy="70" r="1.1"/>
-            <circle cx="420" cy="44" r="1.4"/><circle cx="500" cy="92" r="1"/><circle cx="575" cy="56" r="1.2"/><circle cx="700" cy="110" r="1.1"/>
-            <circle cx="120" cy="120" r="1"/><circle cx="740" cy="46" r="1.3"/>
-          </g>
-          <circle id="sun" cx="640" cy="78" r="22" fill="#ffe27a"/>
-          <g id="moon"><circle cx="640" cy="78" r="17" fill="#f4f1d6"/><circle id="moon-cut" cx="649" cy="72" r="14" fill="#060a1c"/></g>
-          <g id="city"></g>
-          <rect x="40" y="24" width="720" height="292" fill="url(#glass-sheen)"/>
-        </g>
-        <rect x="34" y="18" width="732" height="304" fill="none" stroke="var(--frame)" stroke-width="12"/>
-        <rect x="274" y="24" width="8" height="292" fill="var(--frame)"/>
-        <rect x="518" y="24" width="8" height="292" fill="var(--frame)"/>
+    <section class="panel map-wrap" aria-label="Station map. Each room is one part of the trading agent.">
+      <div class="map" id="map"></div>
+      <div class="popup" id="popup" hidden role="dialog" aria-modal="false" aria-labelledby="pop-name"></div>
+    </section>
 
-        <!-- sticky notes on the glass (live limits) -->
-        <g transform="translate(58 232) rotate(-3)"><rect width="62" height="58" fill="var(--note-1)"/>
-          <text x="31" y="20" text-anchor="middle" font-size="7.5" fill="#5a4a1a">TRADES</text>
-          <text id="note-trades" x="31" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2f10">–</text></g>
-        <g transform="translate(128 236) rotate(2)"><rect width="62" height="58" fill="var(--note-2)"/>
-          <text x="31" y="20" text-anchor="middle" font-size="7.5" fill="#6a2b40">EXPOSURE</text>
-          <text id="note-exposure" x="31" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="#4a1a2b">–</text></g>
-        <g transform="translate(198 232) rotate(-1)"><rect width="62" height="58" fill="var(--note-3)"/>
-          <text x="31" y="20" text-anchor="middle" font-size="7.5" fill="#1f5a33">NEXT RUN</text>
-          <text id="note-next" x="31" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#123a20">–</text></g>
+    <aside class="panel comms" aria-label="Comms: the agent's latest decisions">
+      <div class="panel-title">Station comms <span class="count" id="comms-count"></span></div>
+      <ul class="msgs" id="msgs"></ul>
+    </aside>
 
-        <!-- sill, desk in perspective, floor -->
-        <rect x="20" y="316" width="760" height="14" fill="var(--sill)"/>
-        <polygon points="70,330 730,330 790,432 10,432" fill="url(#desk-top)"/>
-        <polygon points="70,330 730,330 752,368 48,368" fill="url(#window-light)"/>
-        <polygon points="10,432 790,432 790,446 10,446" fill="var(--desk-edge)"/>
-        <rect y="446" width="800" height="74" fill="var(--floor)"/>
-        <ellipse cx="490" cy="352" rx="200" ry="28" fill="url(#screen-spill)"/>
-
-        <!-- desk things -->
-        <g transform="translate(140 336)">
-          <g class="steam" fill="none" stroke="var(--steam)" stroke-width="2.2" stroke-linecap="round" opacity=".8">
-            <path d="M6 -6 q-5 -7 0 -14"/><path d="M12 -6 q5 -7 0 -14"/><path d="M18 -6 q-5 -7 0 -14"/>
-          </g>
-          <ellipse cx="12" cy="26" rx="15" ry="4" fill="#000" opacity=".18"/>
-          <rect width="24" height="26" rx="4" fill="#e8574a"/><ellipse cx="12" cy="1" rx="12" ry="3" fill="#b83c31"/>
-          <path d="M24 6 q9 0 9 7 q0 7 -9 7" fill="none" stroke="#e8574a" stroke-width="3.5"/>
-        </g>
-        <polygon points="196,372 268,366 280,404 204,410" fill="#f7f4ec"/>
-        <g stroke="#c9c2b2" stroke-width="1"><line x1="206" y1="380" x2="266" y2="375"/><line x1="208" y1="388" x2="270" y2="383"/><line x1="210" y1="396" x2="273" y2="391"/></g>
-        <g transform="translate(676 262)">
-          <path d="M20 60 C 4 30, 2 12, 12 0 C 16 22, 24 34, 22 60 Z" fill="#3d9a5b"/>
-          <path d="M24 60 C 40 32, 46 14, 38 -2 C 32 20, 26 36, 24 60 Z" fill="#2f7d48"/>
-          <path d="M22 60 C 18 34, 22 14, 28 -8 C 30 18, 28 40, 22 60 Z" fill="#46ad67"/>
-          <polygon points="4,58 42,58 38,88 8,88" fill="#c56a43"/><rect x="2" y="55" width="42" height="7" rx="2" fill="#a9572f"/>
-        </g>
-        <g transform="translate(616 338)">
-          <rect width="58" height="26" rx="5" fill="#1d2128"/>
-          <text id="desk-clock" x="29" y="18" text-anchor="middle" font-size="13" font-weight="700" fill="#7dffb0" font-family="ui-monospace, Menlo, monospace">--:--</text>
-        </g>
-        <polygon points="385,354 565,354 576,376 374,376" fill="#d9dde3"/>
-        <g stroke="#b9bec7" stroke-width="1.2"><line x1="388" y1="360" x2="562" y2="360"/><line x1="384" y1="366" x2="567" y2="366"/><line x1="381" y1="371" x2="570" y2="371"/></g>
-
-        <!-- MONITOR (click to open the dashboard) -->
-        <g id="monitor" role="button" tabindex="0" aria-label="Open the trading dashboard">
-          <rect class="screen-glow" x="326" y="138" width="328" height="196" rx="18" fill="#9fd3ff" style="filter: blur(12px)"/>
-          <ellipse cx="490" cy="346" rx="50" ry="7" fill="#000" opacity=".25"/>
-          <rect x="481" y="312" width="18" height="30" fill="#1a1d23"/>
-          <ellipse cx="490" cy="343" rx="46" ry="6" fill="#262a31"/>
-          <g filter="url(#soft-shadow)">
-            <rect class="bezel" x="340" y="150" width="300" height="168" rx="8" fill="url(#bezel-g)"/>
-          </g>
-          <rect x="350" y="160" width="280" height="148" rx="3" fill="var(--screen)"/>
-          <g clip-path="url(#screen-clip)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-            <text x="358" y="178" font-size="8.5" fill="var(--screen-dim)">TOPIC</text>
-            <text id="scr-topic" x="358" y="191" font-size="9" fill="var(--screen-ink)"></text>
-            <text x="440" y="178" font-size="9" fill="var(--screen-dim)">PAPER ACCOUNT</text>
-            <text id="scr-equity" x="440" y="202" font-size="20" font-weight="700" fill="var(--screen-ink)">$–</text>
-            <text id="scr-delta" x="620" y="202" font-size="11" text-anchor="end" fill="var(--screen-ink)"></text>
-            <line x1="440" y1="262" x2="620" y2="262" stroke="var(--screen-dim)" stroke-width="1" opacity=".5"/>
-            <path id="scr-spark" d="" fill="none" stroke="#5ec8ff" stroke-width="2" stroke-linejoin="round"/>
-            <text id="scr-line" x="440" y="284" font-size="9.5" fill="var(--screen-ink)"></text>
-            <rect class="cursor" id="scr-cursor" x="440" y="288" width="6" height="2" fill="var(--screen-ink)"/>
-            <g id="scr-halt" hidden>
-              <rect x="350" y="160" width="280" height="148" fill="#2a0d10" opacity=".9"/>
-              <text x="530" y="222" text-anchor="middle" font-size="22" font-weight="700" fill="#ff8a8a">HALTED</text>
-              <text x="530" y="242" text-anchor="middle" font-size="10" fill="#ffb8b8">kill switch on</text>
-            </g>
-          </g>
-          <rect x="350" y="160" width="280" height="148" rx="3" fill="url(#glass-sheen)"/>
-          <g class="open-hint">
-            <rect x="437" y="124" width="106" height="22" rx="11" fill="#191919" opacity=".88"/>
-            <text x="490" y="139" text-anchor="middle" font-size="11" fill="#fff">Click to open ↗</text>
-          </g>
-        </g>
-
-        <!-- THE TRADER, from behind -->
-        <g id="trader" filter="url(#soft-shadow)">
-          <!-- right arm to the mouse (behind the torso where they overlap) -->
-          <path d="M446 318 L490 356" stroke="var(--hoodie-dark)" stroke-width="21" stroke-linecap="round"/>
-          <g class="mouse-hand">
-            <path d="M490 356 L586 368" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
-            <ellipse cx="600" cy="369" rx="13" ry="8" fill="#e6e9ee"/>
-            <ellipse cx="596" cy="366" rx="9" ry="7" fill="var(--skin)"/>
-          </g>
-          <!-- left arm typing (default pose) -->
-          <g id="arm-l-type">
-            <path d="M334 318 L304 354" stroke="var(--hoodie-dark)" stroke-width="21" stroke-linecap="round"/>
-            <path class="typing" d="M304 354 L372 362" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
-          </g>
-          <!-- torso -->
-          <path d="M316 356 C 314 332, 320 314, 340 306 C 352 301, 366 298, 380 297 L 400 297 C 414 298, 428 301, 440 306 C 460 314, 466 332, 464 356 Z" fill="url(#hoodie-g)"/>
-          <path d="M390 304 L390 356" stroke="var(--hoodie-dark)" stroke-width="1.5" opacity=".35"/>
-          <path d="M360 300 C 362 286, 418 286, 420 300 C 420 314, 360 314, 360 300 Z" fill="var(--hoodie-dark)"/>
-          <!-- head (back view) -->
-          <g class="head">
-            <rect x="380" y="282" width="20" height="18" rx="6" fill="var(--skin-shade)"/>
-            <ellipse cx="358" cy="266" rx="6" ry="9" fill="var(--skin)"/>
-            <ellipse cx="422" cy="266" rx="6" ry="9" fill="var(--skin)"/>
-            <circle cx="390" cy="258" r="32" fill="url(#hair-g)"/>
-            <path d="M372 238 q8 -6 18 -4 M384 246 q10 -6 20 0 M370 262 q6 -4 12 -2" fill="none" stroke="var(--hair)" stroke-width="2" opacity=".6"/>
-            <path d="M362 242 A 32 32 0 0 1 418 242" fill="none" stroke="var(--rim)" stroke-width="3" stroke-linecap="round" opacity=".75"/>
-            <path d="M357 262 C 356 212, 424 212, 423 262" fill="none" stroke="#23262d" stroke-width="6" stroke-linecap="round"/>
-            <ellipse cx="355" cy="266" rx="9" ry="13" fill="#23262d"/><ellipse cx="353" cy="262" rx="3" ry="5" fill="#4a505c"/>
-            <ellipse cx="425" cy="266" rx="9" ry="13" fill="#23262d"/><ellipse cx="427" cy="262" rx="3" ry="5" fill="#4a505c"/>
-            <path d="M431 274 q10 8 6 20" fill="none" stroke="#23262d" stroke-width="3" stroke-linecap="round"/>
-            <path id="sweat" class="sweat" d="M436 232 q-5 8 0 11 q5 -3 0 -11 Z" fill="#7fc8ff" hidden/>
-          </g>
-          <!-- left arm, happy: fist pump -->
-          <g id="arm-l-happy" hidden>
-            <path d="M336 314 L306 282" stroke="var(--hoodie-dark)" stroke-width="20" stroke-linecap="round"/>
-            <g class="pump"><path d="M306 282 L316 236" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
-              <circle cx="318" cy="228" r="10" fill="var(--skin)"/></g>
-          </g>
-          <!-- left arm, worried: scratching head -->
-          <g id="arm-l-worried" hidden>
-            <path d="M336 314 L314 282" stroke="var(--hoodie-dark)" stroke-width="20" stroke-linecap="round"/>
-            <path d="M314 282 L362 238" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
-            <ellipse class="scratch" cx="368" cy="234" rx="10" ry="8" fill="var(--skin)"/>
-          </g>
-          <!-- chair back, closest to us -->
-          <rect x="324" y="334" width="132" height="200" rx="28" fill="url(#chair-g)"/>
-          <path d="M346 340 H434" stroke="#5a606d" stroke-width="3" stroke-linecap="round"/>
-          <g class="zz" id="zz" hidden font-weight="800" fill="#8fa8ff" stroke="var(--wall)" stroke-width="3" paint-order="stroke">
-            <text x="430" y="226" font-size="14">z</text><text x="440" y="212" font-size="17">z</text><text x="452" y="196" font-size="21">Z</text>
-          </g>
-        </g>
-      </svg>
-      <div class="bubble" id="bubble" hidden></div>
-    </div>
-    <div class="scene-caption">
-      <span><b id="cap-equity">–</b> equity</span>
-      <span id="cap-pnl"></span>
-      <span id="cap-mood"></span>
-      <span class="hint">Click the computer (or press <kbd>Enter</kbd> on it) to open the dashboard</span>
-    </div>
+    <nav class="panel nav" aria-label="Sections">
+      <button data-go="sec-overview"><i aria-hidden="true">◈</i>Overview</button>
+      <button data-go="sec-positions"><i aria-hidden="true">▤</i>Positions</button>
+      <button data-go="sec-decisions"><i aria-hidden="true">☰</i>Decisions</button>
+      <button data-go="sec-trades"><i aria-hidden="true">⇄</i>Trades</button>
+      <button data-go="sec-guardrails"><i aria-hidden="true">▣</i>Guardrails</button>
+      <button class="help" id="help-btn" aria-expanded="false" aria-controls="help-text"><i aria-hidden="true">?</i>Help</button>
+    </nav>
+    <p class="help-text" id="help-text" hidden style="grid-column:1/-1">
+      Each room is one part of your paper-trading agent, and each crew member is the job it does.
+      Every two hours <b>Dispatch</b> starts a run: <b>Scout</b> searches Polymarket for the current topic,
+      <b>Oracle</b> (the LLM) estimates a probability, <b>Warden</b> enforces your limits, and <b>Broker</b> fills the paper order.
+      <b>Sentry</b> applies stop-loss and take-profit, <b>Clerk</b> settles resolved markets and keeps the logs, and
+      <b>Keeper</b> holds the cash. Click a room for details, or the Command Deck for the full dashboard. Nothing here trades real money.
+    </p>
   </main>
 
   <div id="dash" class="dash" hidden role="dialog" aria-modal="true" aria-label="Trading dashboard">
   <header>
-    <button id="back">← Back to desk</button>
+    <button id="back">← Back to station</button>
     <h1>Paper trading</h1>
     <span class="badge">Paper only · no real orders</span>
     <span id="kill-chip"></span>
@@ -403,10 +310,9 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
     <span class="label" id="updated"></span>
     <button id="refresh">Refresh</button>
     <button id="kill"></button>
-    <button id="theme" title="Toggle light/dark">◐</button>
   </header>
 
-  <div class="grid top">
+  <div class="grid top" id="sec-overview">
     <div class="card">
       <div class="label">Equity</div>
       <div class="hero" id="equity">–</div>
@@ -418,7 +324,7 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
         <div><div class="label">Realized P&amp;L</div><div class="tile-value" id="real">–</div></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="sec-guardrails">
       <h2>Guardrails</h2>
       <p class="sub" id="rules"></p>
       <div id="meters"></div>
@@ -438,20 +344,20 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
     </div>
   </div>
 
-  <div class="card" style="margin-bottom:16px">
+  <div class="card" style="margin-bottom:16px" id="sec-positions">
     <h2>Open positions</h2>
     <p class="sub">Prices from Polymarket, refreshed every 20 seconds. Sells are paper only and go through the guard.</p>
     <div id="positions"></div>
   </div>
 
-  <div class="card" style="margin-bottom:16px">
+  <div class="card" style="margin-bottom:16px" id="sec-decisions">
     <h2>Decisions</h2>
     <p class="sub">Every decision the agent and the guard made, newest first</p>
     <div class="filters" id="filters"></div>
     <div class="scroll" id="decisions"></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="sec-trades">
     <h2>Trade log</h2>
     <p class="sub">Paper fills, sells and settlements</p>
     <div class="scroll" id="trades"></div>
@@ -531,7 +437,7 @@ function render() {
   ].join("");
 
   if (!$("dash").hidden) { drawDeployed(); drawMarkets(); }   // charts need a visible width
-  renderScene();
+  renderStation();
   renderPositions();
   renderDecisions();
   renderTrades();
@@ -758,43 +664,23 @@ async function sell(token, frac) {
   } catch (e) { toast("Sell failed: " + e.message); }
   load();
 }
-$("kill").addEventListener("click", async () => {
+async function toggleKill() {
   const on = !data.limits.kill_switch;
   if (!confirm(on ? "Halt all paper trading (buys and sells)?" : "Resume paper trading?")) return;
   try { await post("/api/kill", {on}); } catch (e) { toast("Failed: " + e.message); }
   load();
-});
-$("refresh").addEventListener("click", load);
-function toggleTheme() {
-  const root = document.documentElement;
-  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  root.dataset.theme = dark ? "light" : "dark";
-  if (data) render();
 }
-$("theme").addEventListener("click", toggleTheme);
-$("theme-desk").addEventListener("click", toggleTheme);
-
-/* ---------- the desk scene ---------- */
+$("kill").addEventListener("click", toggleKill);
+$("st-kill").addEventListener("click", toggleKill);
+$("refresh").addEventListener("click", load);
+/* ---------- the station ---------- */
 const ago = (ts) => {
   const m = Math.round((Date.now() / 1000 - ts) / 60);
-  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  return m < 1 ? "now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 const cents = (p) => p == null ? "?" : p < 0.1 ? (p * 100).toFixed(1) + "¢" : "$" + p.toFixed(2);
-
-function bubbleText(d) {
-  const q = d.question ? `“${short(d.question, 60)}”` : "";
-  switch (d.status) {
-    case "filled":  return `Bought ${d.outcome || ""} on ${q} at ${cents(d.fill.price)}.`;
-    case "sold":    return `Sold ${d.fill.shares.toFixed(0)} shares of ${q} (${(d.exit_reason || "").replace(/_/g, " ")}).`;
-    case "settled": return `${q} resolved: ${d.pnl >= 0 ? "won" : "lost"} ${usd(Math.abs(d.pnl))}.`;
-    case "refused": return `The guard said no: ${d.reason}.`;
-    case "skipped": return `Passed on this one: ${short(d.reason || "", 90)}.`;
-    case "error":   return `Hit a snag (${d.stage}). Retrying.`;
-    case "gave_up": return `Gave up for now: ${short(d.reason || "", 80)}.`;
-    case "kill_switch": return d.on ? "Trading halted. Taking a nap." : "Back at it!";
-    default: return "Watching the markets…";
-  }
-}
+const pctf = (p) => p == null ? "?" : (p * 100).toFixed(p < 0.1 ? 1 : 0) + "%";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function nextRun(sched, now = new Date()) {
   if (!sched || !sched.installed || !sched.hours.length) return "off";
@@ -805,153 +691,487 @@ function nextRun(sched, now = new Date()) {
   return next == null ? "tmrw " + label : label;
 }
 
-/* city skyline: generated once from a fixed seed, recolored by time of day */
-function rng(seed) {
-  return () => {
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+/* --- pixel drawing kit (rooms are 96 x 60 "pixels", scaled up crisp) --- */
+const RW = 96, RH = 60;
+function R(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function mix(hex, to, f) {
+  const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+  const ch = (s) => Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f);
+  return "#" + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0");
+}
+const GLYPHS = {
+  "0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111",
+  "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001010010010",
+  "8": "111101111101111", "9": "111101111001111", "$": "011100111001110", ".": "000000000000010",
+  "%": "100001010100001", ":": "000010000010000", "+": "000010111010000", "-": "000000111000000",
+  "/": "001001010100100", "A": "010101111101101", "M": "101111111101101", "P": "110101110100100",
+  "H": "101101111101101", "L": "100100100100111", "T": "111010010010010", "E": "111100110100111",
+  "D": "110101101101110", "Z": "111001010100111", "O": "111101101101111", "F": "111100110100100",
+  "N": "110101101101101", "S": "011100010001110", " ": "000000000000000",
+};
+function ptext(c, str, x, y, col, s = 1) {
+  c.fillStyle = col;
+  for (const ch of String(str).toUpperCase()) {
+    const g = GLYPHS[ch] || GLYPHS[" "];
+    for (let i = 0; i < 15; i++) if (g[i] === "1") c.fillRect(x + (i % 3) * s, y + Math.floor(i / 3) * s, s, s);
+    x += 4 * s;
+  }
+}
+const ptextW = (str, s = 1) => String(str).length * 4 * s - s;
+function sprite(c, rows, x, y, pal) {
+  rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const k = pal[row[i]]; if (k) R(c, x + i, y + j, 1, 1, k); } });
+}
+/* crew, seen from behind (they face the wall screens) */
+const CREW_BACK = {
+  stand: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "BBBBBBB", "S.BBB.S", "..BBB..", "..P.P..", "..P.P.."],
+  typeA: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "SBBBBBS", "..BBB..", "..BBB..", "..P.P..", "..P.P.."],
+  typeB: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", "SBBBBBS", ".BBBBB.", "..BBB..", "..BBB..", "..P.P..", "..P.P.."],
+  walkA: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "BBBBBBB", "S.BBB.S", "..BBB..", ".P...P.", ".P...P."],
+  walkB: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "BBBBBBB", "S.BBB.S", "..BBB..", "...P...", "...P..."],
+  sleep: [".......", ".......", "...HHH.", "..HHHHH", ".BBHHHH", "BBBBBHH", "S.BBB.S", "..BBB..", "..P.P..", "..P.P.."],
+};
+function crew(c, x, y, suit, hair, pose, t) {
+  const pal = {H: hair, B: suit, S: "#f2c29b", P: "#1b2238"};
+  let rows = CREW_BACK.stand;
+  if (pose === "type") rows = t % 2 ? CREW_BACK.typeA : CREW_BACK.typeB;
+  if (pose === "walk") rows = t % 2 ? CREW_BACK.walkA : CREW_BACK.walkB;
+  if (pose === "sleep") rows = CREW_BACK.sleep;
+  R(c, x, y + 10, 7, 1, "rgba(0,0,0,.35)");
+  sprite(c, rows, x, y, pal);
+  if (pose === "sleep") {
+    const k = t % 6;
+    ptext(c, "Z", x + 7 + k, y - 3 - k, "#9fb4ff");
+    if (k > 2) ptext(c, "Z", x + 11 + k, y - 7 - k, "#6f86d8");
+  }
+}
+function room(c, r) {           // back wall, neon trim, tiled floor
+  R(c, 0, 0, RW, RH, r.floor[0]);
+  for (let y = 16; y < RH; y += 4) for (let x = (y / 4) % 2 ? 0 : 4; x < RW; x += 8) R(c, x, y, 4, 4, r.floor[1]);
+  R(c, 0, 0, RW, 15, r.wall);
+  R(c, 0, 14, RW, 1, mix(r.color, "#000000", .35));
+  R(c, 0, 15, RW, 1, "#05070f");
+  for (let x = 2; x < RW; x += 12) R(c, x, 2, 1, 1, mix(r.wall, "#ffffff", .12));
+}
+function wallScreen(c, x, y, w, h, glow, t, kind = "bars") {
+  R(c, x - 1, y - 1, w + 2, h + 2, "#05070f");
+  R(c, x, y, w, h, mix(glow, "#000000", .82));
+  if (kind === "bars") for (let i = 0; i < w - 2; i += 2) {
+    const v = 1 + ((i * 7 + t * 3) % (h - 2));
+    R(c, x + 1 + i, y + h - 1 - v, 1, v, mix(glow, "#000000", .25));
+  }
+  if (kind === "lines") for (let j = 1; j < h - 1; j += 2) R(c, x + 1, y + j, ((j * 5 + t * 2) % (w - 2)) + 1, 1, mix(glow, "#000000", .3));
+}
+function desk(c, x, y, w, col = "#2a3358") {
+  R(c, x, y, w, 4, col); R(c, x, y, w, 1, mix(col, "#ffffff", .25)); R(c, x + 1, y + 4, 1, 3, "#05070f"); R(c, x + w - 2, y + 4, 1, 3, "#05070f");
+}
+function plant(c, x, y) {
+  R(c, x + 1, y + 5, 4, 3, "#8a4b2a"); R(c, x, y + 2, 2, 3, "#2fae5b"); R(c, x + 2, y, 2, 5, "#3fd172"); R(c, x + 4, y + 2, 2, 3, "#2fae5b");
+}
+function lamp(c, x, y, on, t) {
+  R(c, x, y, 5, 3, "#3a1018");
+  if (on) { const a = t % 2; R(c, x + 1, y, 3, 2, a ? "#ff5470" : "#ff9aa9"); R(c, x - 6, y + 3, 17, 1, a ? "rgba(255,84,112,.35)" : "rgba(255,84,112,.15)"); }
+  else R(c, x + 1, y, 3, 2, "#5a1d28");
+}
+function circle(c, cx, cy, r, col, fill = false) {
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    const d = Math.sqrt(x * x + y * y);
+    if (fill ? d <= r + .3 : Math.abs(d - r) < .55) R(c, cx + x, cy + y, 1, 1, col);
+  }
+}
+function line(c, x0, y0, x1, y1, col) {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0;
+  for (let i = 0; i <= n; i++) R(c, x0 + (x1 - x0) * i / (n || 1), y0 + (y1 - y0) * i / (n || 1), 1, 1, col);
+}
+const HAIR = ["#2b1d14", "#e8c26a", "#7a3b1f", "#141414", "#c94f2c", "#d9d9d9", "#5a3a22", "#3b2a5a", "#a0522d"];
+
+/* --- live state derived from /api/state --- */
+function stationState() {
+  const s = data.summary, L = data.limits, D = data.decisions;
+  const pnl = s.equity == null ? null : s.equity - data.starting_cash;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime() / 1000;
+  const first = (f) => D.find(f);
+  const exitsAt = (p) => L.stop_loss_pct == null || !p.cost ? null : p.pnl / p.cost / -L.stop_loss_pct;   // 1 = stop hit
+  const near = data.positions.map(p => ({p, k: exitsAt(p)})).filter(x => x.k != null).sort((a, b) => b.k - a.k)[0];
+  return {
+    s, L, D, pnl, pct: pnl == null ? 0 : pnl / data.starting_cash * 100,
+    halted: !!L.kill_switch,
+    topic: first(d => d.topic)?.topic || "—",
+    lastRunTs: first(d => d.topic)?.ts,
+    estimate: first(d => d.llm_price != null && d.market_price != null),
+    refusedRecent: first(d => d.status === "refused" && Date.now() / 1000 - d.ts < 7200),
+    lastFill: first(d => d.status === "filled"),
+    lastExit: first(d => d.status === "sold" || d.status === "settled"),
+    lastError: first(d => d.status === "error" || d.status === "gave_up"),
+    fillsToday: D.filter(d => d.status === "filled" && d.ts >= t0).length,
+    refusedToday: D.filter(d => d.status === "refused" && d.ts >= t0).length,
+    estimatesToday: D.filter(d => d.llm_price != null && d.ts >= t0).length,
+    near, alert: !!near && near.k >= 0.7,
+    next: nextRun(data.schedule),
   };
 }
-function genCity() {
-  const g = $("city"), R = rng(20261214);
-  const layers = [
-    {cls: "far",  base: 300, h: [30, 115],  w: [24, 52], gap: 2,  depth: 0},
-    {cls: "mid",  base: 318, h: [70, 175],  w: [34, 70], gap: 8,  depth: 7,  win: [3, 4], step: [8, 10]},
-    {cls: "near", base: 330, h: [120, 262], w: [52, 98], gap: 26, depth: 13, win: [4, 6], step: [10, 13]},
-  ];
-  let tallest = null;
-  for (const L of layers) {
-    let x = 30 + R() * 24;
-    while (x < 772) {
-      const w = L.w[0] + R() * (L.w[1] - L.w[0]), h = L.h[0] + R() * (L.h[1] - L.h[0]), top = L.base - h;
-      if (L.depth) el("polygon", {class: `side ${L.cls}`,
-        points: `${x + w},${top} ${x + w + L.depth},${top + L.depth * 0.55} ${x + w + L.depth},${L.base} ${x + w},${L.base}`}, g);
-      el("rect", {class: `bldg ${L.cls}`, x, y: top, width: w, height: h}, g);
-      if (L.win) {
-        for (let wy = top + 8; wy < L.base - 6; wy += L.step[1])
-          for (let wx = x + 5; wx < x + w - L.win[0] - 3; wx += L.step[0])
-            el("rect", {class: R() < 0.42 ? "win lit" : "win", x: wx.toFixed(1), y: wy.toFixed(1), width: L.win[0], height: L.win[1]}, g);
-      }
-      if (L.cls === "near" && (!tallest || top < tallest.top)) tallest = {x: x + w / 2, top};
-      x += w + L.gap * (0.5 + R());
-    }
-  }
-  if (tallest) {
-    el("line", {x1: tallest.x, x2: tallest.x, y1: tallest.top, y2: tallest.top - 26, stroke: "var(--c-near)", "stroke-width": 3}, g);
-    el("circle", {class: "beacon", cx: tallest.x, cy: tallest.top - 27, r: 3, fill: "#ff4d4d"}, g);
-  }
+
+/* --- the rooms --- */
+const ROOMS = [
+  {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#35d7ff", floor: ["#132c44", "#17344f"], wall: "#0c1d30", go: "sec-decisions",
+   info: "Each run searches the 300 most-traded open Polymarket events for the current topic and shortlists 20 markets. Markets you already hold, and long shots under 5¢ or over 95¢, are skipped.",
+   pill: (S) => S.topic,
+   line: (S) => S.halted ? "Asleep: trading halted" : `Scanning ${S.topic} markets` + (S.lastRunTs ? ` · last run ${ago(S.lastRunTs)}` : ""),
+   rows: (S) => [["Topic", S.topic], ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Next run", S.next], ["Rotation", "every 2h"]],
+   draw(c, t, S) {
+     room(c, this);
+     wallScreen(c, 6, 3, 20, 9, this.color, t, "lines"); wallScreen(c, 30, 3, 14, 9, this.color, t);
+     desk(c, 6, 17, 38); R(c, 10, 15, 6, 2, "#0c1d30"); R(c, 30, 15, 8, 2, "#0c1d30");
+     crew(c, 21, 22, this.color, HAIR[0], S.halted ? "sleep" : "type", t);
+     const cx = 72, cy = 34, r = 15;
+     circle(c, cx, cy, r, "#0a3a4a", true); circle(c, cx, cy, r, mix(this.color, "#000000", .3));
+     circle(c, cx, cy, 10, "#11586c"); circle(c, cx, cy, 5, "#11586c");
+     R(c, cx - r, cy, 2 * r + 1, 1, "#11586c"); R(c, cx, cy - r, 1, 2 * r + 1, "#11586c");
+     if (!S.halted) {
+       const a = (REDUCED ? 1 : t * 0.35);
+       for (let k = 5; k >= 0; k--) line(c, cx, cy, cx + Math.cos(a - k * .12) * (r - 1), cy + Math.sin(a - k * .12) * (r - 1), mix(this.color, "#0a3a4a", k / 6));
+       [[0.8, 8], [2.6, 12], [4.4, 6]].forEach(([b, d]) => {
+         const lit = ((a - b) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) < 1.2;
+         R(c, cx + Math.cos(b) * d, cy + Math.sin(b) * d, 2, 2, lit ? "#ffffff" : "#1f7f96");
+       });
+     }
+     plant(c, 2, 44);
+   }},
+  {id: "oracle", name: "Oracle Lab", crew: "Oracle", role: "LLM forecaster", color: "#ff4fd8", floor: ["#33163b", "#3c1c45"], wall: "#220e28", go: "sec-decisions",
+   info: "The language model reads the shortlisted markets and estimates the probability of one outcome. If its estimate is more than 3× the market price, or more than 25 points away from it, the trade is skipped as implausible.",
+   pill: (S) => S.estimate ? `${pctf(S.estimate.llm_price)} vs ${pctf(S.estimate.market_price)}` : "idle",
+   line: (S) => S.halted ? "Asleep: trading halted" : S.estimate ? `Rated “${short(S.estimate.question, 34)}” ${pctf(S.estimate.llm_price)} vs market ${pctf(S.estimate.market_price)}` : "Waiting for the next run",
+   rows: (S) => [["Last estimate", S.estimate ? pctf(S.estimate.llm_price) : "–"], ["Market price", S.estimate ? pctf(S.estimate.market_price) : "–"],
+                 ["Estimates today", String(S.estimatesToday)], ["Verdict", S.estimate ? (STATUS[S.estimate.status] || [, , S.estimate.status])[2] : "–"]],
+   draw(c, t, S) {
+     room(c, this);
+     wallScreen(c, 34, 2, 28, 11, this.color, t, "none");
+     if (S.estimate) {
+       const a = Math.round(S.estimate.llm_price * 100), b = Math.round(S.estimate.market_price * 100);
+       ptext(c, a + "%", 36, 4, "#ffb3f0"); ptext(c, b + "%", 36 + ptextW(a + "%") + 4, 4, "#8e6aa0");
+       R(c, 36, 10, Math.min(24, a / 4), 1, "#ff4fd8"); R(c, 36, 11, Math.min(24, b / 4), 1, "#8e6aa0");
+     }
+     for (let i = 0; i < 4; i++) { R(c, 4, 4 + i * 3, 22, 1, "#3d2240"); [["#4dff88"], ["#35d7ff"], ["#ffd23f"]].forEach(([k], j) => R(c, 6 + j * 6 + i, 2 + i * 3, 2, 2, k)); }
+     const pulse = REDUCED ? 0 : (t % 6 < 3 ? t % 3 : 3 - (t % 3));
+     R(c, 44, 44, 9, 6, "#4a2450"); R(c, 42, 49, 13, 2, "#2c1430");
+     circle(c, 48, 36, 7 + (pulse > 1 ? 1 : 0), mix(this.color, "#000000", .55), true);
+     circle(c, 48, 36, 6, mix(this.color, "#ffffff", .15 * pulse), true);
+     R(c, 45, 33, 2, 2, "#ffffff");
+     if (!S.halted) for (let k = 0; k < 4; k++) R(c, 48 + Math.round(Math.cos(t * .7 + k * 1.6) * 11), 36 + Math.round(Math.sin(t * .7 + k * 1.6) * 7), 1, 1, "#ffd6f7");
+     desk(c, 6, 20, 22); R(c, 10, 18, 6, 2, "#220e28");
+     crew(c, 13, 24, this.color, HAIR[1], S.halted ? "sleep" : "type", t);
+     plant(c, 86, 44);
+   }},
+  {id: "risk", name: "Risk Office", crew: "Warden", role: "Guardrails", color: "#ff9a3c", floor: ["#38230f", "#422a13"], wall: "#25170a", go: "sec-guardrails",
+   info: "Every order passes the guard: kill switch, price between 1¢ and 99¢, max per trade, trades per day, daily loss, total exposure, and caps per market and per event. Anything over a limit is refused and logged.",
+   pill: (S) => `${S.L.trades_today}/${S.L.max_trades_per_day} trades`,
+   line: (S) => S.halted ? "Kill switch is ON: all trading stopped" : S.refusedRecent ? `Blocked a buy: ${short(S.refusedRecent.reason, 48)}` : `All limits clear · ${S.L.trades_today}/${S.L.max_trades_per_day} trades · $${Math.round(S.L.exposure)}/$${Math.round(S.L.max_open_exposure_usd)} exposure`,
+   rows: (S) => [["Trades today", `${S.L.trades_today} / ${S.L.max_trades_per_day}`], ["Exposure", `${usd(S.L.exposure, 0)} / ${usd(S.L.max_open_exposure_usd, 0)}`],
+                 ["Loss today", `${usd(S.L.realized_loss_today)} / ${usd(S.L.max_daily_loss_usd, 0)}`], ["Refused today", String(S.refusedToday)]],
+   draw(c, t, S) {
+     room(c, this);
+     const meters = [[S.L.trades_today / S.L.max_trades_per_day, "T"], [S.L.exposure / S.L.max_open_exposure_usd, "E"], [S.L.realized_loss_today / S.L.max_daily_loss_usd, "L"]];
+     meters.forEach(([v, k], i) => {
+       const x = 6 + i * 11; v = Math.max(0, Math.min(1, v));
+       R(c, x, 2, 7, 11, "#05070f"); R(c, x + 1, 3, 5, 9, "#1a1208");
+       const h = Math.round(9 * v), col = v >= .9 ? "#ff5470" : v >= .6 ? "#ffd23f" : "#4dff88";
+       R(c, x + 1, 12 - h, 5, h, col);
+     });
+     lamp(c, 44, 3, !!S.refusedRecent || S.halted, t);
+     wallScreen(c, 56, 3, 30, 9, this.color, t, "lines");
+     desk(c, 50, 20, 34); R(c, 58, 18, 8, 2, "#25170a");
+     R(c, 74, 18, 4, 2, "#c0392b"); R(c, 75, 16, 2, 2, "#7a4a1f");   // stamp
+     crew(c, 63, 24, this.color, HAIR[3], S.halted ? "sleep" : "type", t);
+     for (let x = 6; x < 40; x += 6) { R(c, x, 40, 2, 9, "#7a5a2a"); }
+     R(c, 4, 42, 38, 2, (S.halted || S.refusedRecent) && t % 2 ? "#ff5470" : "#ffb35c");    // the gate
+   }},
+  {id: "mission", name: "Mission Control", crew: "Dispatch", role: "Scheduler", color: "#2ee6c5", floor: ["#10333a", "#143c43"], wall: "#0a2226", go: "sec-decisions",
+   info: "A macOS launchd job starts one paper run every 2 hours from 8 AM to 10 PM. Each run first checks exits and settlements, then looks for one new trade. Errors are retried up to 3 times and logged.",
+   pill: (S) => "next " + S.next,
+   line: (S) => S.halted ? "Runs paused: kill switch on" : S.lastError && Date.now() / 1000 - S.lastError.ts < 7200 ? `Snag: ${short(S.lastError.error || S.lastError.reason || "", 46)}` : `Next run ${S.next} · every 2h, 8 AM–10 PM`,
+   rows: (S) => [["Next run", S.next], ["Schedule", data.schedule && data.schedule.installed ? "8 AM–10 PM, 2h" : "not installed"],
+                 ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Last error", S.lastError ? ago(S.lastError.ts) : "none"]],
+   draw(c, t, S) {
+     room(c, this);
+     const now = new Date(), cx = 12, cy = 7;
+     circle(c, cx, cy, 6, "#e6fff9", true); circle(c, cx, cy, 6, "#0a2226");
+     const hA = ((now.getHours() % 12) + now.getMinutes() / 60) / 12 * 2 * Math.PI - Math.PI / 2, mA = now.getMinutes() / 60 * 2 * Math.PI - Math.PI / 2;
+     line(c, cx, cy, cx + Math.cos(mA) * 5, cy + Math.sin(mA) * 5, "#0a2226"); line(c, cx, cy, cx + Math.cos(hA) * 3, cy + Math.sin(hA) * 3, "#e0405a");
+     const hrs = (data.schedule && data.schedule.hours) || [], h = now.getHours();
+     hrs.forEach((x, i) => R(c, 24 + i * 5, 4, 4, 6, x <= h ? "#1d5a55" : this.color));
+     wallScreen(c, 66, 2, 26, 11, this.color, t, "none");
+     ptext(c, S.next.replace("tmrw ", ""), 68, 5, "#b8fff2");
+     desk(c, 30, 20, 40); R(c, 36, 18, 8, 2, "#0a2226"); R(c, 54, 18, 8, 2, "#0a2226");
+     crew(c, 46, 24, this.color, HAIR[4], S.halted ? "sleep" : "type", t);
+     R(c, 76, 38, 10, 14, "#1b2238"); for (let j = 0; j < 5; j++) R(c, 78, 40 + j * 2, 1, 1, (t + j) % 3 ? "#2ee6c5" : "#0d4a42");   // server
+     plant(c, 3, 44);
+   }},
+  {id: "command", name: "Command Deck", crew: "Captain", role: "You", color: "#5b8cff", floor: ["#18214a", "#1d2856"], wall: "#0e1534", go: "sec-overview", command: true,
+   pill: () => "open dashboard ↗",
+   line: (S) => S.halted ? "Halted trading from the deck" : "Click the Command Deck for the full dashboard",
+   draw(c, t, S) {
+     room(c, this);
+     R(c, 8, 1, 80, 13, "#05070f"); R(c, 9, 2, 78, 11, "#0a1440");
+     const eq = S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2);
+     ptext(c, eq, 11, 4, "#cfe0ff");
+     const up = S.pnl == null || S.pnl >= 0, ch = (up ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%";
+     const chX = 11 + ptextW(eq) + 5;
+     ptext(c, ch, chX, 4, up ? "#4dff88" : "#ff8a9c");
+     const pts = data.deployed_series, gx = chX + ptextW(ch) + 4, gw = 85 - gx;
+     if (pts.length > 1 && gw > 8) {
+       const t0 = pts[0].ts, t1 = Math.max(data.now, pts[pts.length - 1].ts + 1), vmax = Math.max(S.L.max_open_exposure_usd, ...pts.map(p => p.deployed)) || 1;
+       let px = gx, py = 12;
+       pts.concat([{ts: t1, deployed: pts[pts.length - 1].deployed}]).forEach(p => {
+         const x = gx + (p.ts - t0) / (t1 - t0) * gw, y = 12 - p.deployed / vmax * 8;
+         line(c, px, py, x, py, "#5b8cff"); line(c, x, py, x, y, "#5b8cff"); px = x; py = y;
+       });
+     }
+     if (S.halted) { R(c, 9, 2, 78, 11, "#3a0d16"); ptext(c, "HALTED", 48 - ptextW("HALTED") / 2, 5, "#ff8a9c"); }
+     desk(c, 26, 22, 44, "#26306a");
+     for (let i = 0; i < 5; i++) R(c, 30 + i * 8, 23, 5, 1, ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8"][i]);
+     circle(c, 48, 42, 11, "#26306a"); if (!S.halted && !REDUCED) circle(c, 48, 42, 11 + (t % 3 === 0 ? 1 : 0), "#3a4ba0");
+     R(c, 44, 33, 9, 10, "#0b0f22"); R(c, 45, 34, 7, 1, "#3a4ba0");          // captain's chair
+     crew(c, 45, 27, "#5b8cff", HAIR[8], S.halted ? "sleep" : "type", t);
+     plant(c, 3, 44); plant(c, 87, 44);
+   }},
+  {id: "trading", name: "Trading Floor", crew: "Broker", role: "Paper fills", color: "#4dff88", floor: ["#123322", "#163c28"], wall: "#0b2214", go: "sec-positions",
+   info: "Approved orders fill on paper at the best ask in Polymarket's live order book; sells fill at the best bid. One screen here per open position: green is up, red is down.",
+   pill: (S) => `${S.s.open_positions} open`,
+   line: (S) => S.halted ? "Asleep: trading halted" : S.lastFill ? `Filled ${S.lastFill.outcome || ""} “${short(S.lastFill.question, 30)}” ${ago(S.lastFill.ts)}` : "No fills yet",
+   rows: (S) => [["Open positions", String(S.s.open_positions)], ["Unrealized", signed(S.s.unrealized_pnl)], ["Fills today", String(S.fillsToday)], ["Invested", usd(S.s.cost_basis)]],
+   draw(c, t, S) {
+     room(c, this);
+     for (let x = 4; x < 92; x += 4) { const h = (x * 13 + t * 5) % 7; R(c, x, 10 - h, 2, h + 1, (x + t) % 3 ? "#2a8a4c" : "#ff5470"); }   // ticker wall
+     R(c, 2, 12, 92, 1, "#05070f");
+     const pos = data.positions.slice(0, 6);
+     pos.forEach((p, i) => {
+       const x = 6 + (i % 3) * 30, y = 20 + Math.floor(i / 3) * 19, up = (p.pnl || 0) >= 0, col = up ? "#4dff88" : "#ff5470";
+       R(c, x + 2, y - 6, 12, 7, "#05070f"); R(c, x + 3, y - 5, 10, 5, mix(col, "#000000", .8));
+       for (let k = 0; k < 9; k++) R(c, x + 3 + k, y - 2 - Math.round(((up ? k : 9 - k) / 9) * 3 + ((k * 7 + t) % 2)), 1, 1, col);
+       desk(c, x, y + 1, 18);
+       crew(c, x + 5, y + 4, this.color, HAIR[(i + 2) % HAIR.length], S.halted ? "sleep" : (i === 0 ? "type" : (t + i) % 4 ? "type" : "stand"), t + i);
+     });
+     if (!pos.length) ptext(c, "NO POSITIONS", 48 - ptextW("NO POSITIONS") / 2, 34, "#2a8a4c");
+   }},
+  {id: "archive", name: "Archive", crew: "Clerk", role: "Logs & settlement", color: "#a685ff", floor: ["#241c42", "#2b224e"], wall: "#17112d", go: "sec-trades",
+   info: "Every decision and every paper trade is appended to a JSONL log, and the account is rebuilt from that log on start-up. When a market resolves, its positions are settled at $1 or $0 a share.",
+   pill: (S) => `${S.D.length} entries`,
+   line: (S) => S.halted ? "Asleep: trading halted" : S.lastExit ? `${S.lastExit.status === "settled" ? "Settled" : "Recorded a sale of"} “${short(S.lastExit.question, 30)}”` : `${S.D.length} decisions and ${data.trades.length} trades on file`,
+   rows: (S) => [["Decisions", String(S.D.length)], ["Trades", String(data.trades.length)], ["Realized P&L", signed(S.s.realized_pnl)], ["Settled", String(data.trades.filter(r => r.side === "SETTLE").length)]],
+   draw(c, t, S) {
+     room(c, this);
+     const n = S.D.length + data.trades.length, cols = ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8", "#ff9a3c", "#e6ebff"];
+     for (let sh = 0; sh < 3; sh++) {
+       R(c, 4, 3 + sh * 4, 88, 1, "#5a4a8a");
+       for (let b = 0; b < 43; b++) { const i = sh * 43 + b; if (i >= n * 2) break; R(c, 4 + b * 2, 1 + sh * 4, 1, 2, cols[(i * 5) % cols.length]); }
+     }
+     R(c, 70, 22, 10, 14, "#3b3166"); R(c, 70, 28, 10, 1, "#17112d"); R(c, 74, 25, 2, 1, "#a685ff"); R(c, 74, 31, 2, 1, "#a685ff");   // cabinet
+     desk(c, 10, 22, 24); R(c, 14, 20, 5, 2, "#e6ebff"); R(c, 22, 21, 4, 1, "#e6ebff");
+     const wx = REDUCED ? 46 : 40 + Math.round(Math.abs(((t * 1.5) % 40) - 20));
+     crew(c, S.halted ? 20 : wx, S.halted ? 26 : 36, this.color, HAIR[5], S.halted ? "sleep" : "walk", t);
+     if (!S.halted) R(c, wx + 6, 41, 3, 2, "#ffffff");
+   }},
+  {id: "vault", name: "Vault", crew: "Keeper", role: "Cash & equity", color: "#ffd23f", floor: ["#352d10", "#3f3614"], wall: "#231e09", go: "sec-overview",
+   info: "The paper account started with $100. Cash goes down when the agent buys and up when it sells or a market settles. Equity is cash plus the current market value of open positions.",
+   pill: (S) => usd(S.s.cash) + " cash",
+   line: (S) => S.halted ? "Asleep: trading halted" : `Holding ${usd(S.s.cash)} cash · equity ${usd(S.s.equity)}`,
+   rows: (S) => [["Cash", usd(S.s.cash)], ["Equity", usd(S.s.equity)], ["Since start", S.pnl == null ? "–" : signed(S.pnl)], ["Started with", usd(data.starting_cash, 0)]],
+   draw(c, t, S) {
+     room(c, this);
+     circle(c, 48, 7, 6, "#7a6a2a", true); circle(c, 48, 7, 6, "#ffd23f"); circle(c, 48, 7, 2, "#ffd23f");
+     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + (REDUCED ? 0 : t * .1); line(c, 48, 7, 48 + Math.cos(a) * 5, 7 + Math.sin(a) * 5, "#ffe68a"); }
+     wallScreen(c, 6, 3, 26, 9, this.color, t, "none"); ptext(c, "$" + Math.round(S.s.cash), 8, 5, "#fff2b3");
+     wallScreen(c, 64, 3, 26, 9, this.color, t, "none"); ptext(c, "$" + Math.round(S.s.equity ?? 0), 66, 5, S.pnl >= 0 ? "#4dff88" : "#ff8a9c");
+     const piles = Math.max(1, Math.min(8, Math.round((S.s.cash || 0) / 12)));
+     for (let i = 0; i < piles; i++) {
+       const x = 8 + (i % 4) * 22 + (i >= 4 ? 11 : 0), y = i >= 4 ? 48 : 36;
+       for (let r = 0; r < 4; r++) R(c, x + r, y - r * 2, 12 - r * 2, 2, r % 2 ? "#e0a800" : "#ffd23f");
+       if ((t + i) % 5 === 0 && !REDUCED) R(c, x + 4, y - 7, 1, 1, "#ffffff");
+     }
+     const wx = REDUCED ? 46 : 20 + Math.round(Math.abs(((t * 1.2) % 56) - 28)) * 2;
+     crew(c, S.halted ? 46 : wx, S.halted ? 18 : 22, this.color, HAIR[6], S.halted ? "sleep" : "walk", t);
+   }},
+  {id: "exits", name: "Exit Watch", crew: "Sentry", role: "Stop-loss & take-profit", color: "#ff5470", floor: ["#38141e", "#421824"], wall: "#250c13", go: "sec-positions",
+   info: "Before every run, each open position is checked: if it has lost half its cost (stop-loss) or its price reaches 95¢ (take-profit) it is sold at the best bid. Positions over the per-market cap are trimmed.",
+   pill: (S) => S.near ? `nearest stop ${Math.round(Math.max(0, S.near.k) * 100)}%` : "no positions",
+   line: (S) => S.halted ? "Asleep: trading halted" : S.alert ? `Alert: “${short(S.near.p.question, 30)}” is close to its stop-loss` : `Watching ${S.s.open_positions} positions · stop −${Math.round((S.L.stop_loss_pct ?? 0) * 100)}% · take-profit ${S.L.take_profit_price ?? "off"}`,
+   rows: (S) => [["Stop-loss", S.L.stop_loss_pct == null ? "off" : `−${Math.round(S.L.stop_loss_pct * 100)}%`], ["Take-profit", S.L.take_profit_price == null ? "off" : cents(S.L.take_profit_price)],
+                 ["Watching", `${S.s.open_positions} positions`], ["Closest to stop", S.near ? `${Math.round(Math.max(0, S.near.k) * 100)}% of the way` : "–"]],
+   draw(c, t, S) {
+     room(c, this);
+     lamp(c, 6, 3, S.alert, t); lamp(c, 85, 3, S.alert, t);
+     wallScreen(c, 20, 2, 56, 11, this.color, t, "none");
+     data.positions.slice(0, 6).forEach((p, i) => {
+       const k = S.L.stop_loss_pct == null || !p.cost ? 0 : Math.max(0, Math.min(1, p.pnl / p.cost / -S.L.stop_loss_pct));
+       const x = 22 + i * 9; R(c, x, 4, 7, 7, "#3a0d16"); const h = Math.max(1, Math.round(7 * k)); R(c, x, 11 - h, 7, h, k >= .7 ? "#ff5470" : k > 0 ? "#ffd23f" : "#4dff88");
+     });
+     if (!S.halted) for (let j = 0; j < 3; j++) if ((t + j) % 4) R(c, 4, 30 + j * 8, 88, 1, j % 2 ? "rgba(255,84,112,.55)" : "rgba(255,84,112,.3)");
+     for (let j = 0; j < 3; j++) { R(c, 2, 29 + j * 8, 2, 3, "#5a1d28"); R(c, 92, 29 + j * 8, 2, 3, "#5a1d28"); }
+     desk(c, 36, 19, 24); crew(c, 45, 21, this.color, HAIR[7], S.halted ? "sleep" : (S.alert ? "stand" : "type"), t);
+   }},
+];
+ROOMS.forEach(r => r.ctx = null);
+const ROOM = Object.fromEntries(ROOMS.map(r => [r.id, r]));
+let frame = 0, S = null, selected = null;
+
+function buildStation() {
+  const map = $("map");
+  ROOMS.forEach(r => {
+    const b = document.createElement("button");
+    b.className = "room"; b.id = "room-" + r.id; b.style.setProperty("--c", r.color);
+    b.setAttribute("aria-label", r.command ? "Command Deck: open the full dashboard" : `${r.name}: ${r.crew}, ${r.role}. Show details`);
+    const cv = document.createElement("canvas"); cv.width = RW; cv.height = RH;
+    const head = document.createElement("span"); head.className = "room-head";
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = r.name;
+    const pill = document.createElement("span"); pill.className = "pill";
+    head.append(tag, pill); b.append(head, cv);
+    b.addEventListener("click", () => r.command ? openDash(b, r.go) : showRoom(r.id));
+    map.appendChild(b);
+    r.ctx = cv.getContext("2d"); r.el = b; r.pillEl = pill;
+  });
+  $("map").addEventListener("click", (e) => { if (e.target === $("map")) hidePopup(); });
 }
 
-const SKY = {
-  day:   {sky: ["#6fb8f2", "#d4ecff"], far: "#b4c6da", mid: "#8aa2bd", midSide: "#6d849e", near: "#62799a", nearSide: "#4b5f7b",
-          win: "#e4f1fb", winOp: .35, lit: "#e4f1fb", litOp: .35, rim: "#ffe3b0", light: "#fff3d6"},
-  dusk:  {sky: ["#3f3a78", "#f3a06b"], far: "#8a7ea0", mid: "#665c80", midSide: "#4f4766", near: "#4a4262", nearSide: "#38314c",
-          win: "#2a2540", winOp: .6, lit: "#ffd27a", litOp: .9, rim: "#ffc48a", light: "#ffcf9e"},
-  night: {sky: ["#060a1c", "#1c2752"], far: "#1f2742", mid: "#161d34", midSide: "#10162a", near: "#0f1427", nearSide: "#0a0e1d",
-          win: "#1b2238", winOp: .8, lit: "#ffd98a", litOp: 1, rim: "#8fd0ff", light: "#7f9cff"},
-};
-
-function tickRoom(now = new Date()) {
-  const h = now.getHours();
-  const phase = h < 6 || h >= 20 ? "night" : h < 8 || h >= 17 ? "dusk" : "day";
-  const P = SKY[phase], city = $("city").style, desk = $("desk").style;
-  $("sky-top").setAttribute("stop-color", P.sky[0]);
-  $("sky-bot").setAttribute("stop-color", P.sky[1]);
-  city.setProperty("--c-far", P.far); city.setProperty("--c-mid", P.mid); city.setProperty("--c-mid-side", P.midSide);
-  city.setProperty("--c-near", P.near); city.setProperty("--c-near-side", P.nearSide);
-  city.setProperty("--c-win", P.win); city.setProperty("--c-win-op", P.winOp);
-  city.setProperty("--c-win-lit", P.lit); city.setProperty("--c-lit-op", P.litOp);
-  desk.setProperty("--rim", P.rim); desk.setProperty("--win-light", P.light);
-  $("sun").toggleAttribute("hidden", phase === "night");
-  $("sun").setAttribute("cy", phase === "dusk" ? 250 : 78);
-  $("sun").setAttribute("fill", phase === "dusk" ? "#ff9a5a" : "#ffe27a");
-  $("moon").toggleAttribute("hidden", phase !== "night");
-  $("moon-cut").setAttribute("fill", P.sky[0]);
-  $("stars").toggleAttribute("hidden", phase !== "night");
-  $("desk-clock").textContent = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
-  if (data) $("note-next").textContent = nextRun(data.schedule, now);
+function drawRooms() {
+  if (!S) return;
+  for (const r of ROOMS) { r.ctx.imageSmoothingEnabled = false; r.draw(r.ctx, frame, S); }
 }
 
-function renderScene() {
-  const s = data.summary, L = data.limits;
-  const pnl = s.equity == null ? null : s.equity - data.starting_cash;
-  const pct = pnl == null ? 0 : pnl / data.starting_cash * 100;
-  const asleep = L.kill_switch;
-  const mood = asleep ? "asleep" : pct >= 0.5 ? "happy" : pct <= -0.5 ? "worried" : "steady";
+function renderStation() {
+  S = stationState();
+  const st = $("station");
+  st.classList.toggle("halted", S.halted);
+  $("st-online").textContent = S.halted ? "Station halted" : "Station online";
+  $("st-online").classList.toggle("halted", S.halted);
+  $("st-equity").textContent = usd(S.s.equity);
+  $("st-pnl").innerHTML = S.pnl == null ? "–" : `<span class="${cls(S.pnl)}">${arrow(S.pnl)}${signed(S.pnl)}</span>`;
+  $("st-cash").textContent = usd(S.s.cash);
+  $("st-trades").textContent = `${S.L.trades_today} / ${S.L.max_trades_per_day}`;
+  $("st-exposure").textContent = `${usd(S.L.exposure, 0)} / ${usd(S.L.max_open_exposure_usd, 0)}`;
+  $("st-next").textContent = S.next;
+  $("st-kill").textContent = S.halted ? "Resume" : "Halt";
+  $("st-kill").className = S.halted ? "btn primary" : "btn danger";
 
-  // body language (we only see his back)
-  $("trader").classList.toggle("asleep", asleep);
-  $("arm-l-type").toggleAttribute("hidden", mood === "happy" || mood === "worried");
-  $("arm-l-happy").toggleAttribute("hidden", mood !== "happy");
-  $("arm-l-worried").toggleAttribute("hidden", mood !== "worried");
-  $("sweat").toggleAttribute("hidden", mood !== "worried");
-  $("zz").toggleAttribute("hidden", !asleep);
-  $("scr-halt").toggleAttribute("hidden", !asleep);
-  $("cap-mood").textContent = {asleep: "😴 asleep: kill switch on", happy: "😄 having a good day",
-                               worried: "😰 sweating it", steady: "🙂 steady"}[mood];
+  ROOMS.forEach(r => { r.pillEl.textContent = r.pill(S); r.el.classList.toggle("alert", r.id === "exits" && S.alert && !S.halted); });
 
-  // his screen
-  const last = data.decisions[0];
-  $("scr-topic").textContent = short(data.decisions.find(d => d.topic)?.topic || "—", 13);
-  $("scr-equity").textContent = usd(s.equity);
-  $("scr-delta").textContent = pnl == null ? "" : `${pnl >= 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(2)}%`;
-  $("scr-delta").setAttribute("fill", pnl == null || Math.abs(pnl) < 0.005 ? "var(--screen-ink)" : pnl > 0 ? "#6ee78a" : "#ff8a8a");
-  const pts = data.deployed_series;
-  if (pts.length) {
-    const t0 = pts[0].ts, t1 = Math.max(data.now, pts[pts.length - 1].ts + 1);
-    const vmax = Math.max(L.max_open_exposure_usd, ...pts.map(p => p.deployed)) || 1;
-    const X = (t) => 440 + (t - t0) / (t1 - t0) * 180, Y = (v) => 258 - v / vmax * 44;
-    let d = `M440,${Y(0)}`;
-    pts.forEach(p => { d += ` H${X(p.ts).toFixed(1)} V${Y(p.deployed).toFixed(1)}`; });
-    $("scr-spark").setAttribute("d", d + " H620");
-  }
-  const line = last ? `${(STATUS[last.status] || [, , last.status])[2].toUpperCase()} ${last.question ? "· " + short(last.question, 22) : ""}` : "waiting for first run";
-  $("scr-line").textContent = "> " + line;
-  $("scr-cursor").setAttribute("x", Math.min(614, 440 + ($("scr-line").getComputedTextLength?.() || 0) + 4));
+  // crew sidebar
+  $("crew-count").textContent = `${ROOMS.length} aboard`;
+  $("crew-list").replaceChildren(...ROOMS.map(r => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.className = "crew-item" + (selected === r.id ? " sel" : ""); b.style.setProperty("--c", r.color);
+    const state = S.halted ? "off" : r.id === "exits" && S.alert ? "busy" : r.id === "risk" && S.refusedRecent ? "busy" : "on";
+    b.innerHTML = `<span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span>
+      <span class="crew-name">${esc(r.crew.toUpperCase())} <small>${esc(r.role)}</small><span class="dot ${state === "on" ? "" : state}" title="${esc(state)}"></span></span>
+      <span class="crew-line"></span>`;
+    b.querySelector(".crew-line").textContent = r.line(S);          // may contain market text: textContent only
+    b.addEventListener("click", () => r.command ? openDash(r.el, r.go) : showRoom(r.id));
+    li.appendChild(b); return li;
+  }));
 
-  // sticky notes on the glass
-  $("note-trades").textContent = `${L.trades_today}/${L.max_trades_per_day}`;
-  $("note-exposure").textContent = `$${Math.round(L.exposure)}/$${Math.round(L.max_open_exposure_usd)}`;
-  $("note-next").textContent = nextRun(data.schedule);
+  // comms
+  const msgs = data.decisions.slice(0, 12).map(comm).filter(Boolean);
+  $("comms-count").textContent = data.decisions.length ? `${data.decisions.length} logged` : "";
+  $("msgs").replaceChildren(...(msgs.length ? msgs : [Object.assign(document.createElement("li"), {className: "muted", textContent: "No messages yet. The first run will report here."})]));
 
-  // speech bubble: the latest decision, in his words
-  const b = $("bubble");
-  if (last) {
-    b.hidden = false;
-    b.textContent = bubbleText(last);                       // untrusted text: textContent only
-    const small = document.createElement("small");
-    small.textContent = ago(last.ts) + (last.topic ? ` · topic: ${last.topic}` : "");
-    b.appendChild(small);
-    b.style.left = (316 / 800 * 100) + "%";
-    b.style.top = (206 / 520 * 100) + "%";
-  } else b.hidden = true;
+  if (selected) showRoom(selected, false);
+  drawRooms();
+}
 
-  $("cap-equity").textContent = usd(s.equity);
-  $("cap-pnl").innerHTML = pnl == null ? "" : `<span class="${cls(pnl)}">${arrow(pnl)}${signed(pnl)}</span> since start`;
+function comm(d) {
+  const q = d.question ? `“${short(d.question, 70)}”` : "";
+  const exitReason = (d.exit_reason || "").replace(/_/g, " ");
+  const by = {
+    filled: ["trading", `Filled ${d.outcome || ""} on ${q}: ${d.fill ? usd(d.fill.usd) + " at " + cents(d.fill.price) : ""}.`],
+    refused: ["risk", `Blocked a buy${q ? " on " + q : ""}: ${d.reason}.`],
+    skipped: /x the market|points from|implausible|over \d/i.test(d.reason || "") ? ["oracle", `Passing on ${q}: ${d.reason}.`] : ["scout", `Nothing worth trading${q ? " (" + q + ")" : ""}: ${d.reason || "no candidate"}.`],
+    sold: [/take|stop|cap/.test(exitReason) ? "exits" : "trading", `Sold ${d.fill ? d.fill.shares.toFixed(0) : ""} shares of ${q} (${exitReason || "manual"}), P&L ${d.fill ? signed(d.fill.pnl) : "?"}.`],
+    settled: ["archive", `${q} resolved: ${d.pnl >= 0 ? "won" : "lost"} ${usd(Math.abs(d.pnl ?? 0))}.`],
+    error: ["mission", `Snag in ${d.stage || "a run"}: ${short(d.error || "", 120)}. Retrying.`],
+    gave_up: ["mission", `Gave up on this run: ${short(d.reason || "", 120)}.`],
+    kill_switch: ["command", d.on ? "Halting all trading." : "Resuming trading."],
+  }[d.status] || ["archive", `${d.status}${q ? ": " + q : ""}`];
+  const r = ROOM[by[0]], li = document.createElement("li");
+  li.className = "msg"; li.style.setProperty("--c", r.color);
+  li.innerHTML = `<span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span><span class="who">${esc(r.crew.toUpperCase())}<time></time></span><p></p>`;
+  li.querySelector("time").textContent = d.ts ? ago(d.ts) : "";
+  li.querySelector("p").textContent = by[1];                          // untrusted market text: textContent only
+  return li;
+}
+
+function showRoom(id, focus = true) {
+  const r = ROOM[id], p = $("popup");
+  selected = id;
+  ROOMS.forEach(x => x.el.classList.toggle("sel", x.id === id));
+  document.querySelectorAll(".crew-item").forEach((b, i) => b.classList.toggle("sel", ROOMS[i].id === id));
+  const status = S.halted ? ["Halted", "bad"] : (id === "exits" && S.alert) || (id === "risk" && S.refusedRecent) ? ["Alert", "warn"] : ["Online", "ok"];
+  p.style.setProperty("--c", r.color);
+  p.innerHTML = `
+    <div class="popup-head"><span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span>
+      <h3 id="pop-name">${esc(r.name)}</h3><span class="lv">${esc(r.crew.toUpperCase())}</span>
+      <button class="x" aria-label="Close">✕</button></div>
+    <div class="sub2">${esc(r.role)}</div>
+    <div class="rows"><div class="box"><small>Status</small><b class="${status[1]}">● ${status[0]}</b></div>
+      ${r.rows(S).map(([k]) => `<div class="box"><small>${esc(k)}</small><b></b></div>`).join("")}</div>
+    <p class="info" hidden></p>
+    <div class="actions"><button class="btn primary" data-a="manage">Manage ↗</button><button class="btn" data-a="info" aria-expanded="false">Info</button></div>`;
+  p.querySelectorAll(".rows .box b").forEach((b, i) => { if (i > 0) b.textContent = r.rows(S)[i - 1][1]; });
+  p.querySelector(".info").textContent = r.info;
+  p.querySelector(".x").addEventListener("click", hidePopup);
+  p.querySelector("[data-a=manage]").addEventListener("click", () => openDash(r.el, r.go));
+  p.querySelector("[data-a=info]").addEventListener("click", (e) => {
+    const i = p.querySelector(".info"); i.hidden = !i.hidden; e.currentTarget.setAttribute("aria-expanded", String(!i.hidden));
+  });
+  p.hidden = false;
+  // place it beside the room, inside the map
+  const wrap = p.parentElement.getBoundingClientRect(), rb = r.el.getBoundingClientRect();
+  let left = rb.right - wrap.left + 10;
+  if (left + p.offsetWidth > wrap.width) left = rb.left - wrap.left - p.offsetWidth - 10;
+  if (left < 0) left = Math.max(0, (wrap.width - p.offsetWidth) / 2);
+  const top = Math.max(8, Math.min(rb.top - wrap.top, wrap.height - p.offsetHeight - 8));
+  p.style.left = left + "px"; p.style.top = top + "px";
+  if (focus) p.querySelector("[data-a=manage]").focus();
+}
+function hidePopup() {
+  const was = selected; selected = null;
+  $("popup").hidden = true;
+  ROOMS.forEach(x => x.el.classList.remove("sel"));
+  document.querySelectorAll(".crew-item").forEach(b => b.classList.remove("sel"));
+  if (was) ROOM[was].el.focus();
 }
 
 /* ---------- open / close the dashboard ---------- */
-function openDash() {
-  const dash = $("dash"), r = $("monitor").getBoundingClientRect();
+let opener = null;
+function openDash(from, section) {
+  const dash = $("dash"), r = (from || $("room-command")).getBoundingClientRect();
+  opener = from || $("room-command");
+  $("popup").hidden = true;
   dash.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
   dash.hidden = false;
   dash.classList.remove("opening"); void dash.offsetWidth; dash.classList.add("opening");
   document.body.style.overflow = "hidden";
   if (data) render();
-  $("back").focus();
+  const target = section && section !== "sec-overview" ? $(section) : null;
+  dash.scrollTop = target ? target.offsetTop - 16 : 0;
+  $("back").focus({preventScroll: true});
 }
 function closeDash() {
   $("dash").hidden = true;
   document.body.style.overflow = "";
-  $("monitor").focus();
+  if (selected) showRoom(selected, false);
+  (opener || $("room-command")).focus();
 }
-$("monitor").addEventListener("click", openDash);
-$("monitor").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDash(); } });
 $("back").addEventListener("click", closeDash);
-addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("dash").hidden) closeDash(); });
-genCity(); tickRoom(); setInterval(tickRoom, 30000);
+$("st-open").addEventListener("click", (e) => openDash(e.currentTarget));
+document.querySelectorAll(".nav button[data-go]").forEach(b => b.addEventListener("click", () => openDash(b, b.dataset.go)));
+$("help-btn").addEventListener("click", (e) => {
+  const h = $("help-text"); h.hidden = !h.hidden; e.currentTarget.setAttribute("aria-expanded", String(!h.hidden));
+});
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("dash").hidden) closeDash(); else if (!$("popup").hidden) hidePopup();
+});
+buildStation();
+if (!REDUCED) setInterval(() => { if (!document.hidden && $("dash").hidden) { frame++; drawRooms(); } }, 170);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
 
 load();
