@@ -89,7 +89,13 @@ class Prompter:
                 Polymarket is an online prediction market that lets users Bet on the outcome of future events in a wide range of topics, like sports, politics, and pop culture. 
                 Get accurate real-time probabilities of the events that matter most to you. """
 
-    def filter_events(self) -> str:
+    # These two are embedding-search queries, not chat prompts. With a topic
+    # they are kept short: the long analyst preamble ("You are an AI
+    # assistant...") otherwise dominates the embedding and pulls every search
+    # toward AI-themed markets regardless of topic.
+    def filter_events(self, topic: str | None = None) -> str:
+        if topic:
+            return f"Prediction market events about {topic}"
         return (
             self.polymarket_analyst_api()
             + f"""
@@ -99,7 +105,9 @@ class Prompter:
         """
         )
 
-    def filter_markets(self) -> str:
+    def filter_markets(self, topic: str | None = None) -> str:
+        if topic:
+            return f"Prediction market questions about {topic}"
         return (
             self.polymarket_analyst_api()
             + f"""

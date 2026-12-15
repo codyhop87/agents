@@ -126,7 +126,10 @@ class FakeAgent:
                  fail=None):
         self.pm, self.llm_output, self.fail, self.calls = pm, llm_output, fail, 0
 
-    def filter_events_with_rag(self, events):
+    topics = ()
+
+    def filter_events_with_rag(self, events, topic=None):
+        self.topics = (*self.topics, topic)
         return events
 
     def map_filtered_events_to_markets(self, events):
@@ -134,7 +137,7 @@ class FakeAgent:
 
     candidates = [MARKET]
 
-    def filter_markets(self, markets):
+    def filter_markets(self, markets, topic=None):
         return self.candidates
 
     def source_best_trade(self, market):
@@ -405,3 +408,64 @@ def test_dashboard_rejects_other_sites(dash):
     assert form.status_code == 415
     assert client.get("/api/state", headers={"Host": "attacker.example"}).status_code == 403
     assert "TOKEN_YES" in pm.guard.broker.positions
+
+
+# --- wider search: topic rotation & paged event fetch --------------------------
+
+def test_topic_rotates_every_two_hours(monkeypatch):
+    from agents.application.trade import DEFAULT_TOPICS, current_topic
+    monkeypatch.delenv("PAPER_TOPICS", raising=False)
+    seen = [current_topic(h * 3600) for h in range(0, 2 * len(DEFAULT_TOPICS), 2)]
+    assert seen == DEFAULT_TOPICS                        # each 2h slot, next topic
+    assert current_topic(0) == current_topic(7199)       # stable within a slot
+    monkeypatch.setenv("PAPER_TOPICS", "weather, elections")
+    assert [current_topic(0), current_topic(7200), current_topic(14400)] == \
+        ["weather", "elections", "weather"]
+
+
+def test_trader_passes_topic_and_logs_it(env, monkeypatch):
+    pm, log = env
+    monkeypatch.setenv("PAPER_TOPICS", "weather")
+    t, agent = make_trader(pm)
+    t.one_best_trade(delay=0)
+    assert agent.topics == ("weather",)
+    assert read_log(log)[-1]["topic"] == "weather"
+
+
+def test_events_fetch_pages_by_volume(env, monkeypatch):
+    import agents.polymarket.polymarket as mod
+    pm, _ = env
+    calls = []
+
+    def ev(i):
+        return {"id": str(i), "ticker": "t", "slug": "s", "title": f"E{i}", "active": True,
+                "closed": False, "archived": False, "new": False, "featured": False,
+                "restricted": False, "endDate": "2027-01-01", "markets": [{"id": "1"}]}
+
+    class Res:
+        status_code = 200
+        def __init__(self, data): self._d = data
+        def json(self): return self._d
+
+    def fake_get(url, params=None, timeout=None):
+        calls.append(params)
+        n = 100 if params["offset"] < 200 else 30              # third page is short
+        return Res([ev(params["offset"] + i) for i in range(n)])
+
+    monkeypatch.setattr(mod.httpx, "get", fake_get)
+    monkeypatch.setenv("EVENTS_TO_FETCH", "500")
+    events = pm.get_all_events()
+    assert len(events) == 230 and [c["offset"] for c in calls] == [0, 100, 200]
+    assert all(c["order"] == "volume24hr" and c["closed"] == "false" for c in calls)
+
+
+def test_trader_skips_untradeable_longshots(env):
+    pm, log = env
+    longshot = (FakeDoc({**META2, "id": 44, "outcome_prices": "['0.0015', '0.9985']",
+                         "clob_token_ids": "['LS_YES', 'LS_NO']"}), 0.95)
+    t, agent = make_trader(pm)
+    agent.candidates = [longshot, MARKET]
+    assert t.one_best_trade(delay=0)["token"] == "TOKEN_YES"   # longshot passed over
+    agent.candidates = [longshot]
+    assert t.one_best_trade(delay=0) is None
+    assert read_log(log)[-1]["status"] == "skipped"

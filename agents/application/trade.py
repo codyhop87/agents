@@ -9,7 +9,22 @@ from agents.application.portfolio import (
 from guardrails import Refused, run_bounded
 
 import ast
+import os
 import shutil
+import time
+
+DEFAULT_TOPICS = ["politics", "geopolitics", "economy and finance", "crypto",
+                  "technology and AI", "sports", "science", "culture and entertainment"]
+
+
+def current_topic(now: float | None = None) -> str:
+    """Topic for this run. Changes every 2 hours (the schedule's cadence), so
+    successive runs search different parts of the market. PAPER_TOPICS in .env
+    (comma-separated) overrides the list."""
+    topics = [t.strip() for t in (os.getenv("PAPER_TOPICS") or "").split(",") if t.strip()]
+    topics = topics or DEFAULT_TOPICS
+    slot = int((time.time() if now is None else now) // 7200)
+    return topics[slot % len(topics)]
 
 
 class Trader:
@@ -81,15 +96,16 @@ class Trader:
 
     def _one_best_trade_attempt(self):
         stage = "start"
-        ctx: dict = {}
+        topic = current_topic()
+        ctx: dict = {"topic": topic}
         try:
             self.pre_trade_logic()
 
             stage = "events"
             events = self.polymarket.get_all_tradeable_events()
-            print(f"1. FOUND {len(events)} EVENTS")
+            print(f"1. FOUND {len(events)} EVENTS (topic: {topic})")
 
-            filtered_events = self.agent.filter_events_with_rag(events)
+            filtered_events = self.agent.filter_events_with_rag(events, topic)
             print(f"2. FILTERED {len(filtered_events)} EVENTS")
 
             stage = "markets"
@@ -98,7 +114,7 @@ class Trader:
             print(f"3. FOUND {len(markets)} MARKETS")
 
             print()
-            filtered_markets = self.agent.filter_markets(markets)
+            filtered_markets = self.agent.filter_markets(markets, topic)
             print(f"4. FILTERED {len(filtered_markets)} MARKETS")
             if not filtered_markets:
                 raise ValueError("no markets left after filtering")
@@ -106,13 +122,13 @@ class Trader:
             market = self._first_unheld(filtered_markets)
             if market is None:
                 # Not an error: retrying would pick the same markets again.
-                self._log("skipped", reason="all candidate markets already held",
-                          candidates=[m[0].dict()["metadata"].get("id")
+                self._log("skipped", reason="no candidate market is unheld and tradeable",
+                          topic=topic, candidates=[m[0].dict()["metadata"].get("id")
                                       for m in filtered_markets])
-                print("5. SKIPPED: already hold every candidate market")
+                print("5. SKIPPED: no unheld, tradeable candidate market")
                 return None
             metadata = market[0].dict()["metadata"]
-            ctx = {"market_id": metadata.get("id"), "question": metadata.get("question")}
+            ctx.update(market_id=metadata.get("id"), question=metadata.get("question"))
 
             stage = "llm"
             best_trade = self.agent.source_best_trade(market)
@@ -148,13 +164,21 @@ class Trader:
             raise
 
     def _first_unheld(self, markets):
-        """Highest-ranked market with no open paper position in any outcome."""
+        """Highest-ranked market with no open paper position in any outcome and
+        every outcome priced inside the guard's 0.01-0.99 range (the guard
+        refuses anything outside it, so don't spend an LLM call on it)."""
         broker = self.polymarket.guard.broker
         held_tokens, held_markets = set(broker.positions), broker.held_markets()
         for m in markets:
             meta = m[0].dict()["metadata"]
             tokens = {str(t) for t in ast.literal_eval(meta["clob_token_ids"])}
             if str(meta.get("id")) in held_markets or tokens & held_tokens:
+                continue
+            try:
+                prices = [float(p) for p in ast.literal_eval(meta["outcome_prices"])]
+            except (ValueError, SyntaxError, TypeError):
+                continue
+            if not prices or not all(0.01 <= p <= 0.99 for p in prices):
                 continue
             return m
         return None

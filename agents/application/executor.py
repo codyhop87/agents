@@ -130,12 +130,13 @@ class Executor:
         result = self.llm.invoke(prompt)
         return result.content
 
-    def filter_events_with_rag(self, events: "list[SimpleEvent]") -> str:
-        prompt = self.prompter.filter_events()
+    def filter_events_with_rag(self, events: "list[SimpleEvent]", topic: str | None = None) -> str:
+        prompt = self.prompter.filter_events(topic)
         print()
         print("... prompting ... ", prompt)
         print()
-        return self.chroma.events(events, prompt)
+        k = int(os.getenv("EVENT_CANDIDATES") or 8)
+        return self.chroma.events(events, prompt, k=k)
 
     def map_filtered_events_to_markets(
         self, filtered_events: "list[SimpleEvent]"
@@ -157,12 +158,13 @@ class Executor:
                 markets.append(formatted_market_data)
         return markets
 
-    def filter_markets(self, markets) -> "list[tuple]":
-        prompt = self.prompter.filter_markets()
+    def filter_markets(self, markets, topic: str | None = None) -> "list[tuple]":
+        prompt = self.prompter.filter_markets(topic)
         print()
         print("... prompting ... ", prompt)
         print()
-        return self.chroma.markets(markets, prompt)
+        k = int(os.getenv("MARKET_CANDIDATES") or 20)
+        return self.chroma.markets(markets, prompt, k=k)
 
     def source_best_trade(self, market_object) -> str:
         market_document = market_object[0].dict()

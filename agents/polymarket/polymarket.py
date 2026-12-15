@@ -256,18 +256,25 @@ class Polymarket:
 
     def get_all_events(self) -> "list[SimpleEvent]":
         events = []
-        # Without filters Gamma returns the oldest (long-closed) events first.
-        params = {"active": "true", "closed": "false", "archived": "false",
-                  "limit": 100}
-        res = httpx.get(self.gamma_events_endpoint, params=params)
-        if res.status_code == 200:
-            for event in res.json():
+        # Open events, most traded first. Gamma pages at 100; without filters
+        # it returns the oldest (long-closed) events.
+        wanted = int(os.getenv("EVENTS_TO_FETCH") or 300)
+        for offset in range(0, wanted, 100):
+            params = {"active": "true", "closed": "false", "archived": "false",
+                      "order": "volume24hr", "ascending": "false",
+                      "limit": min(100, wanted - offset), "offset": offset}
+            res = httpx.get(self.gamma_events_endpoint, params=params, timeout=60)
+            if res.status_code != 200:
+                break
+            page = res.json()
+            for event in page:
                 try:
                     event_data = self.map_api_to_event(event)
                     events.append(SimpleEvent(**event_data))
                 except Exception as e:
                     print(e)
-                    pass
+            if len(page) < params["limit"]:
+                break
         return events
 
     def map_api_to_event(self, event) -> SimpleEvent:
