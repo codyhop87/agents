@@ -30,10 +30,12 @@ def retain_keys(data, keys_to_retain):
         return data
 
 class Executor:
-    def __init__(self, default_model='gpt-3.5-turbo-16k', polymarket: Polymarket | None = None) -> None:
+    def __init__(self, default_model: str | None = None, polymarket: Polymarket | None = None) -> None:
         load_dotenv()
+        # gpt-3.5-turbo-16k is retired; override with OPENAI_MODEL in .env.
+        default_model = default_model or (os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
         max_token_model = {'gpt-3.5-turbo-16k':15000, 'gpt-4-1106-preview':95000}
-        self.token_limit = max_token_model.get(default_model)
+        self.token_limit = max_token_model.get(default_model, 95000)
         self.prompter = Prompter()
         self.openai_api_key = os.getenv("OPENAI_API_KEY")
         self.llm = ChatOpenAI(

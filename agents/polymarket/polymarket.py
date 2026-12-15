@@ -38,6 +38,10 @@ class Polymarket:
     in this class posts an order to the exchange.
     """
 
+    # Orders only ever reach PaperBroker. If a live broker is ever added this
+    # must be False for it, which re-enables skipping region-restricted events.
+    paper_only = True
+
     def __init__(self, guard: Guard | None = None) -> None:
         self.gamma_url = "https://gamma-api.polymarket.com"
         self.gamma_markets_endpoint = self.gamma_url + "/markets"
@@ -76,8 +80,8 @@ class Polymarket:
 
         # Every order goes through risk limits into a paper broker.
         self.guard = guard or Guard(
-            PaperBroker(log_path=os.getenv("PAPER_TRADES_LOG", "paper_trades.jsonl")),
-            decision_log=DecisionLog(os.getenv("DECISIONS_LOG", "decisions.jsonl")),
+            PaperBroker(log_path=os.getenv("PAPER_TRADES_LOG") or "paper_trades.jsonl"),
+            decision_log=DecisionLog(os.getenv("DECISIONS_LOG") or "decisions.jsonl"),
         )
 
     @property
@@ -251,12 +255,13 @@ class Polymarket:
 
     def get_all_events(self) -> "list[SimpleEvent]":
         events = []
-        res = httpx.get(self.gamma_events_endpoint)
+        # Without filters Gamma returns the oldest (long-closed) events first.
+        params = {"active": "true", "closed": "false", "archived": "false",
+                  "limit": 100}
+        res = httpx.get(self.gamma_events_endpoint, params=params)
         if res.status_code == 200:
-            print(len(res.json()))
             for event in res.json():
                 try:
-                    print(1)
                     event_data = self.map_api_to_event(event)
                     events.append(SimpleEvent(**event_data))
                 except Exception as e:
@@ -289,7 +294,8 @@ class Polymarket:
         for event in events:
             if (
                 event.active
-                and not event.restricted
+                # Restricted (region-limited) events are fine to simulate, never to trade.
+                and (self.paper_only or not event.restricted)
                 and not event.archived
                 and not event.closed
             ):

@@ -199,3 +199,15 @@ def test_one_best_trade_skips_sell(env):
     (rec,) = read_log(log)
     assert rec["status"] == "skipped" and rec["outcome"] == "No"
     assert pm.guard.broker.positions == {}
+
+
+def test_paper_mode_includes_restricted_events_but_live_would_not(env):
+    from agents.utils.objects import SimpleEvent
+    pm, _ = env
+    base = dict(id=1, ticker="t", slug="s", title="T", description="", active=True,
+                closed=False, archived=False, new=False, featured=False,
+                end="2027-01-01", markets="1")
+    events = [SimpleEvent(**base, restricted=True), SimpleEvent(**{**base, "id": 2}, restricted=False)]
+    assert len(pm.filter_events_for_trading(events)) == 2
+    pm.paper_only = False
+    assert [e.id for e in pm.filter_events_for_trading(events)] == [2]
