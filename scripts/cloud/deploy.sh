@@ -17,7 +17,7 @@ check() { remote "cd $APP && sudo runuser -u paper -- .venv/bin/python scripts/c
 is_live() { remote "if sudo test -e $APP/.live; then echo live; else echo idle; fi"; }
 
 rollback() {
-  trap - ERR
+  trap - EXIT
   echo "The switch failed. Undoing it..." >&2
   if remote "sudo systemctl disable --now $TIMER && sudo rm -f $APP/.live"; then
     scripts/bash/schedule-paper-trading.sh install
@@ -53,7 +53,7 @@ switch)
   fi
   if pgrep -f agents/application/trade.py >/dev/null; then echo "A paper run is in progress. Try again in a few minutes." >&2; exit 1; fi
 
-  trap rollback ERR
+  trap rollback EXIT   # any early exit, including Control-C
   echo "Stopping the Mac's schedule and dashboard..."
   scripts/bash/schedule-paper-trading.sh uninstall
   scripts/bash/dashboard-service.sh uninstall
@@ -64,7 +64,7 @@ switch)
   if [ -e KILL ]; then remote "sudo touch $APP/KILL"; echo "Trading was halted here, so it stays halted there."; fi
   echo "Starting the server's schedule..."
   remote "sudo chown -R paper:paper $APP && sudo touch $APP/.live && sudo systemctl enable --now $TIMER"
-  trap - ERR
+  trap - EXIT
   echo "Done: the server is trading (paper only) and this Mac can be off."
   echo "See it with: scripts/cloud/deploy.sh dashboard $HOST"
   ;;
