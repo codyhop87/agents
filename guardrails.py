@@ -19,6 +19,9 @@ class Limits:
     max_daily_loss_usd: float = 10.0
     max_trades_per_day: int = 5
     kill_switch_file: str = "KILL"    # create this file to halt all trading
+    # Exit rules applied before each trade (None disables a rule):
+    stop_loss_pct: float | None = 0.5      # sell if value <= 50% of cost
+    take_profit_price: float | None = 0.95  # sell once price >= 0.95
 
 
 @dataclass
@@ -26,7 +29,7 @@ class PaperBroker:
     log_path: str = "paper_trades.jsonl"
     cash: float = 100.0
     positions: dict = field(default_factory=dict)  # token_id -> (shares, cost)
-    settlements: list = field(default_factory=list)  # SETTLE records, in order
+    closed: list = field(default_factory=list)  # SELL and SETTLE records (realized P&L)
     markets: dict = field(default_factory=dict)  # token_id -> market_id
 
     def __post_init__(self):
@@ -37,6 +40,8 @@ class PaperBroker:
                 self._apply(rec["token"], rec["usd"], rec["shares"], rec.get("market"))
             elif rec.get("side") == "SETTLE":
                 self._apply_settle(rec)
+            elif rec.get("side") == "SELL":
+                self._apply_sell(rec)
 
     def fills(self) -> list:
         return [r for r in self.records() if r.get("side") == "BUY"]
@@ -81,7 +86,34 @@ class PaperBroker:
         self.positions.pop(rec["token"], None)
         self.markets.pop(rec["token"], None)
         self.cash += rec["payout"]
-        self.settlements.append(rec)
+        self.closed.append(rec)
+
+    def _apply_sell(self, rec: dict) -> None:
+        shares, cost = self.positions[rec["token"]]
+        left_shares, left_cost = shares - rec["shares"], cost - rec["cost"]
+        if left_shares <= 1e-9:
+            self.positions.pop(rec["token"])
+            self.markets.pop(rec["token"], None)
+        else:
+            self.positions[rec["token"]] = (left_shares, left_cost)
+        self.cash += rec["proceeds"]
+        self.closed.append(rec)
+
+    def sell(self, token_id: str, shares: float, price: float) -> dict:
+        """Sell shares at `price`; cost basis is removed at the average cost."""
+        held, cost = self.positions[token_id]
+        shares = min(shares, held)
+        cost_out = cost * shares / held
+        proceeds = shares * price
+        rec = {"ts": time.time(), "side": "SELL", "token": token_id,
+               "shares": shares, "price": price, "proceeds": proceeds,
+               "cost": cost_out, "pnl": proceeds - cost_out}
+        if token_id in self.markets:
+            rec["market"] = self.markets[token_id]
+        with open(self.log_path, "a") as f:
+            f.write(json.dumps(rec) + "\n")
+        self._apply_sell(rec)
+        return rec
 
     def settle(self, token_id: str, payout_per_share: float) -> dict:
         """Close a position at the market's final price ($1 win, $0 loss)."""
@@ -116,8 +148,8 @@ class PaperBroker:
         return set(self.markets.values())
 
     def realized_pnl(self, day: str | None = None) -> float:
-        """Settled P&L, all time or for one local date (YYYY-MM-DD)."""
-        return sum(r["pnl"] for r in self.settlements
+        """Realized P&L (sells + settlements), all time or for one local date."""
+        return sum(r["pnl"] for r in self.closed
                    if day is None or _day(r["ts"]) == day)
 
     def snapshot(self, prices: dict) -> dict:
@@ -171,7 +203,7 @@ class Guard:
 
     @property
     def realized_loss_today(self) -> float:
-        """Net settled loss today (0 if today's settlements are net positive)."""
+        """Net realized loss today from sells and settlements (0 if net positive)."""
         return max(0.0, -self.broker.realized_pnl(time.strftime("%Y-%m-%d")))
 
     def _roll_day(self):
@@ -196,6 +228,30 @@ class Guard:
             raise
         if self.decision_log:
             self.decision_log.write("filled", fill=fill, **base)
+        return fill
+
+    def sell(self, token_id: str, shares: float, price: float,
+             reason: str = "manual", context: dict | None = None) -> dict:
+        """Sell (part of) a held position. Risk-reducing, so it does not count
+        toward the daily trade cap, but the kill switch still halts it."""
+        base = {"token": token_id, "side": "SELL", "requested_shares": shares,
+                "price": price, "exit_reason": reason, **(context or {})}
+        try:
+            if Path(self.limits.kill_switch_file).exists():
+                raise Refused("kill switch present")
+            if not (0.01 <= price <= 0.99):
+                raise Refused(f"price {price} outside sane range")
+            if token_id not in self.broker.positions:
+                raise Refused("no position to sell")
+            if shares <= 0:
+                raise Refused("non-positive size")
+            fill = self.broker.sell(token_id, shares, price)
+        except Refused as e:
+            if self.decision_log:
+                self.decision_log.write("refused", reason=str(e), **base)
+            raise
+        if self.decision_log:
+            self.decision_log.write("sold", fill=fill, **base)
         return fill
 
     def _check_and_fill(self, token_id: str, requested_usd: float,

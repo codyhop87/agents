@@ -1,15 +1,17 @@
 """Mark paper positions to market, settle resolved markets, report P&L.
 
 Read-only against Polymarket's public Gamma API; never places orders.
-Run:  python -m agents.application.portfolio
+Run:  python -m agents.application.portfolio            # settle + report
+      python -m agents.application.portfolio --exits    # also apply exit rules
 """
 import json
 import os
+import sys
 from typing import Callable
 
 import httpx
 
-from guardrails import DecisionLog, Guard, PaperBroker
+from guardrails import DecisionLog, Guard, PaperBroker, Refused
 
 GAMMA_MARKETS = "https://gamma-api.polymarket.com/markets"
 
@@ -64,6 +66,47 @@ def settle_resolved(guard: Guard, lookup: MarketLookup = gamma_market_for_token,
     return settled
 
 
+def exit_reason(guard: Guard, token: str, price: float) -> "tuple[str, float] | None":
+    """Which exit rule (if any) fires for a position, and how many shares to sell."""
+    L, broker = guard.limits, guard.broker
+    shares, cost = broker.positions[token]
+    if L.take_profit_price is not None and price >= L.take_profit_price:
+        return "take_profit", shares
+    if L.stop_loss_pct is not None and shares * price <= cost * (1 - L.stop_loss_pct):
+        return "stop_loss", shares
+    exposure = broker.market_exposure(token, broker.markets.get(token))
+    if exposure > L.max_market_exposure_usd + 1e-9:
+        # Trim this token's cost basis by the excess, at average cost.
+        excess = min(exposure - L.max_market_exposure_usd, cost)
+        return "over_market_cap", shares * excess / cost
+    return None
+
+
+def apply_exit_rules(guard: Guard, lookup: MarketLookup = gamma_market_for_token) -> list:
+    """Sell positions that hit take-profit, stop-loss, or exceed the per-market cap.
+
+    A sell the guard refuses (kill switch, price outside 0.01-0.99) is logged by
+    the guard and left for settlement; it does not stop the other exits.
+    """
+    sold = []
+    for token in list(guard.broker.positions):
+        market = lookup(token)
+        if market is None or market.get("closed"):
+            continue  # can't trade it; settle_resolved handles resolution
+        price = token_price(market, token)
+        rule = exit_reason(guard, token, price)
+        if rule is None:
+            continue
+        reason, shares = rule
+        try:
+            sold.append(guard.sell(token, shares, price, reason=reason,
+                                   context={"market_id": market.get("id"),
+                                            "question": market.get("question")}))
+        except Refused:
+            pass
+    return sold
+
+
 def report(broker: PaperBroker, lookup: MarketLookup = gamma_market_for_token) -> dict:
     """Snapshot with current prices and market questions attached."""
     prices, questions = {}, {}
@@ -113,4 +156,7 @@ if __name__ == "__main__":
     guard = Guard(broker, decision_log=DecisionLog(os.getenv("DECISIONS_LOG") or "decisions.jsonl"))
     for rec in settle_resolved(guard):
         print(f'settled {rec["token"][:12]}…  pnl {rec["pnl"]:+.2f}')
+    if "--exits" in sys.argv:
+        for rec in apply_exit_rules(guard):
+            print(f'sold {rec["shares"]:.1f} sh of {rec["token"][:12]}…  pnl {rec["pnl"]:+.2f}')
     print(format_report(report(broker)))

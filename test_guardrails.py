@@ -153,3 +153,50 @@ def test_per_market_cap_survives_restart_and_legacy_fills():
     g2.place("legacy", 5, 0.5, market_id=8)              # token match: $5 + $5 ok
     with pytest.raises(Refused, match="per-market"):
         g2.place("legacy", 1, 0.5, market_id=8)
+
+
+# --- selling ----------------------------------------------------------------
+
+def test_partial_sell_uses_average_cost():
+    g = make()
+    g.place("a", 5, 0.5)                               # 10 sh, $5 cost
+    rec = g.sell("a", 4, 0.75)
+    assert rec["proceeds"] == 3.0 and rec["cost"] == 2.0 and rec["pnl"] == 1.0
+    assert g.broker.positions["a"] == (6.0, 3.0)
+    assert g.broker.cash == 98.0 and g.broker.realized_pnl() == 1.0
+
+
+def test_sell_more_than_held_closes_position_and_frees_exposure():
+    g = make(max_open_exposure_usd=5)
+    g.place("a", 5, 0.5)
+    g.sell("a", 999, 0.5)
+    assert g.broker.positions == {} and g.broker.exposure() == 0
+    g.place("b", 5, 0.5)                               # room again
+
+
+def test_sell_does_not_use_daily_trade_cap_but_kill_switch_stops_it():
+    g = make(max_trades_per_day=1)
+    g.place("a", 5, 0.5)
+    g.sell("a", 2, 0.5)                                # allowed after cap is used
+    open("KILL", "w").close()
+    with pytest.raises(Refused, match="kill"):
+        g.sell("a", 2, 0.5)
+
+
+def test_sell_refusals():
+    g = make()
+    with pytest.raises(Refused, match="no position"):
+        g.sell("a", 1, 0.5)
+    g.place("a", 5, 0.5)
+    with pytest.raises(Refused, match="price"):
+        g.sell("a", 1, 0.995)
+
+
+def test_sell_loss_counts_toward_daily_loss_cap_and_survives_restart():
+    g = make(max_daily_loss_usd=2)
+    g.place("a", 5, 0.5)
+    g.sell("a", 10, 0.2)                               # -$3
+    b2 = PaperBroker(log_path=g.broker.log_path)
+    assert b2.cash == pytest.approx(97.0) and b2.positions == {}
+    with pytest.raises(Refused, match="daily loss"):
+        Guard(b2, Limits(max_daily_loss_usd=2)).place("b", 1, 0.5)

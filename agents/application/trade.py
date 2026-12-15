@@ -1,7 +1,11 @@
 from agents.application.executor import Executor as Agent
 from agents.polymarket.gamma import GammaMarketClient as Gamma
 from agents.polymarket.polymarket import Polymarket
-from agents.application.portfolio import gamma_market_for_token, settle_resolved
+from agents.application.portfolio import (
+    apply_exit_rules,
+    gamma_market_for_token,
+    settle_resolved,
+)
 from guardrails import Refused, run_bounded
 
 import ast
@@ -156,8 +160,11 @@ class Trader:
         return None
 
     def maintain_positions(self) -> list:
-        """Settle paper positions in markets that have resolved."""
-        return settle_resolved(self.polymarket.guard, self.market_lookup)
+        """Settle resolved markets, then apply exit rules (take-profit,
+        stop-loss, per-market cap trim). Returns settlement + sell records."""
+        guard = self.polymarket.guard
+        return (settle_resolved(guard, self.market_lookup)
+                + apply_exit_rules(guard, self.market_lookup))
 
     def incentive_farm(self):
         pass

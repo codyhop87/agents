@@ -314,3 +314,44 @@ def test_market_order_records_market_id(env):
     pm, _ = env
     pm.execute_market_order(MARKET, 1, "Yes")
     assert pm.guard.broker.held_markets() == {"42"}
+
+
+# --- exit rules ---------------------------------------------------------------
+
+def priced(yes, no=None):
+    no = 1 - yes if no is None else no
+    return lambda token: gamma_market(prices=(str(yes), str(no)))
+
+
+def test_exit_trims_position_over_market_cap(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, log = env
+    b = pm.guard.broker
+    b.buy("TOKEN_YES", 20, 0.30, market_id=42)         # legacy-style $20 position
+    (rec,) = apply_exit_rules(pm.guard, priced(0.30))
+    assert b.positions["TOKEN_YES"][1] == pytest.approx(10.0)
+    assert read_log(log)[-1]["exit_reason"] == "over_market_cap"
+
+
+def test_exit_stop_loss_and_take_profit(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, log = env
+    pm.execute_market_order(MARKET, 3, "Yes")           # 10 sh @ 0.30
+    assert apply_exit_rules(pm.guard, priced(0.20)) == []     # -33%: hold
+    (rec,) = apply_exit_rules(pm.guard, priced(0.15))         # -50%: stop out
+    assert rec["pnl"] == pytest.approx(-1.5)
+    assert read_log(log)[-1]["exit_reason"] == "stop_loss"
+    pm.execute_market_order(MARKET, 3, "Yes")
+    (rec,) = apply_exit_rules(pm.guard, priced(0.96))
+    assert read_log(log)[-1]["exit_reason"] == "take_profit"
+    assert pm.guard.broker.positions == {}
+
+
+def test_exit_skips_closed_markets_and_refused_prices(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, _ = env
+    pm.execute_market_order(MARKET, 3, "Yes")
+    assert apply_exit_rules(pm.guard, lambda t: gamma_market(closed=True,
+                                                             prices=("0.1", "0.9"))) == []
+    assert apply_exit_rules(pm.guard, priced(0.995, 0.005)) == []   # refused, kept
+    assert "TOKEN_YES" in pm.guard.broker.positions
