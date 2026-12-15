@@ -47,7 +47,7 @@ This code is free and publicly available under MIT License open source license (
 
 # Getting started
 
-This repo is inteded for use with Python 3.9
+This repo is intended for use with Python 3.11 or 3.12 (tests pass on both)
 
 1. Clone the repository
 
@@ -59,7 +59,7 @@ This repo is inteded for use with Python 3.9
 2. Create the virtual environment
 
    ```
-   virtualenv --python=python3.9 .venv
+   python3.12 -m venv .venv
    ```
 
 3. Activate the virtual environment
@@ -123,6 +123,37 @@ This repo is inteded for use with Python 3.9
    ./scripts/bash/build-docker.sh
    ./scripts/bash/run-docker-dev.sh
    ```
+
+## Paper trading (default)
+
+All orders go through `guardrails.Guard` into a `PaperBroker`; nothing is sent
+to the exchange and no private key is needed (this fork has no order-signing
+code). Per-trade, per-market, per-event, total exposure, daily trade and daily
+loss limits apply, plus exit rules (take-profit, stop-loss, trimming over-cap
+positions). Buys fill at the order book's best ask and sells at the best bid.
+The agent only considers markets priced 5-95% and skips trades where the LLM's
+probability is implausibly far from the market's. Every decision is logged to
+`decisions.jsonl`; fills, sells and settlements to `paper_trades.jsonl`.
+Create a file named `KILL` to halt all trading.
+
+```
+python agents/application/trade.py                 # one paper trade
+python -m agents.application.portfolio [--exits]   # settle resolved markets, P&L report
+python -m agents.application.dashboard             # http://127.0.0.1:8765
+```
+
+Limits and selection rules are set in `.env` (see `.env.example`). On macOS:
+
+```
+scripts/bash/schedule-paper-trading.sh install   # paper trade every 2 h, 8:00-22:00
+scripts/bash/dashboard-service.sh install        # keep the dashboard running from login
+```
+
+Both accept `uninstall` and `status`; logs go to `logs/`. The dashboard opens on
+a pixel-art station: one room per part of the agent (search, LLM forecast, risk
+guard, fills, cash, exits, logs, schedule), each drawn from live data, with a
+crew list and a comms feed of recent decisions. Click a room for details, or the
+Command Deck for the full dashboard.
 
 ## Architecture
 

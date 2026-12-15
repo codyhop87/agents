@@ -1,5 +1,5 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
+# Installs dependencies, checks for fatal Python errors and runs the test suite.
+# Tests need no network access and no API keys or wallet key.
 
 name: Python application
 
@@ -13,24 +13,26 @@ permissions:
   contents: read
 
 jobs:
-  build:
-
+  test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: [ "3.11", "3.12" ]
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python 3.9
-      uses: actions/setup-python@v3
+    - uses: actions/checkout@v5
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v6
       with:
-        python-version: "3.9"
+        python-version: ${{ matrix.python-version }}
+        cache: pip
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install black pytest
-        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-    - name: Lint with black
+        pip install -r requirements.txt flake8 pytest
+    - name: Lint (syntax errors and undefined names)
       run: |
-        black .
-    - name: Test with unittest
+        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+    - name: Test
       run: |
-        python -m unittest discover
+        pytest -q test_guardrails.py test_trading_fixes.py

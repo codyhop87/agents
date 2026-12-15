@@ -1,0 +1,572 @@
+"""Tests for: bounded retry, outcome-aware orders, read-only client,
+paper routing through Guard, and JSONL decision logging. No network, no keys."""
+import json
+
+import pytest
+
+from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
+from agents.utils.trading import (
+    parse_best_trade,
+    price_for_outcome,
+    token_id_for_outcome,
+)
+from agents.polymarket.polymarket import Polymarket
+from agents.application.trade import Trader
+
+META = {
+    "id": 42,
+    "question": "Will it rain?",
+    "outcomes": "['Yes', 'No']",
+    "outcome_prices": "['0.30', '0.70']",
+    "clob_token_ids": "['TOKEN_YES', 'TOKEN_NO']",
+}
+
+
+class FakeDoc:
+    def __init__(self, metadata):
+        self.metadata = metadata
+
+    def dict(self):
+        return {"metadata": self.metadata, "page_content": "desc"}
+
+
+MARKET = (FakeDoc(META), 0.9)  # shape returned by Executor.filter_markets
+
+# Fake order book: (bid, ask) per token, so tests never touch the network.
+BOOK = {"TOKEN_YES": (0.30, 0.30), "TOKEN_NO": (0.70, 0.70),
+        "SNOW_YES": (0.30, 0.30), "SNOW_NO": (0.70, 0.70)}
+
+
+def fake_quote(token, side):
+    bid, ask = BOOK[token]
+    return ask if side == "BUY" else bid
+
+
+def read_log(path):
+    with open(path) as f:
+        return [json.loads(line) for line in f]
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("POLYGON_WALLET_PRIVATE_KEY", raising=False)
+    log = tmp_path / "decisions.jsonl"
+    guard = Guard(
+        PaperBroker(log_path=str(tmp_path / "paper.jsonl")),
+        Limits(),
+        decision_log=DecisionLog(str(log)),
+    )
+    return Polymarket(guard=guard, quote=fake_quote), log
+
+
+# --- parsing / outcome selection -------------------------------------------
+
+def test_parse_picks_llm_outcome_case_insensitively():
+    d = parse_best_trade("outcome: yes,\n price:0.35,\n size:0.1,\n side:BUY,", ["Yes", "No"])
+    assert (d.outcome, d.price, d.size_fraction, d.side) == ("Yes", 0.35, 0.1, "BUY")
+
+
+@pytest.mark.parametrize("text", [
+    "price:0.5, size:0.1, side:BUY,",                  # no outcome at all
+    "outcome:Maybe, price:0.5, size:0.1, side:BUY,",   # not a market outcome
+    "outcome:Yes, size:0.1, side:BUY,",                # no price
+    "outcome:Yes, price:0.5, size:5, side:BUY,",       # size not a fraction
+])
+def test_parse_refuses_to_guess(text):
+    with pytest.raises(ValueError):
+        parse_best_trade(text, ["Yes", "No"])
+
+
+def test_token_and_price_follow_chosen_outcome():
+    # Old code always used clob_token_ids[1] ("No") regardless of the LLM.
+    assert token_id_for_outcome(META, "Yes") == "TOKEN_YES"
+    assert token_id_for_outcome(META, "no") == "TOKEN_NO"
+    assert price_for_outcome(META, "Yes") == 0.30
+
+
+# --- read-only client ------------------------------------------------------
+
+def test_client_constructs_without_private_key(env):
+    pm, _ = env
+    assert pm.read_only
+    assert pm.client.creds is None          # Level 0: cannot sign or post orders
+    with pytest.raises(RuntimeError, match="read-only"):
+        pm.get_usdc_balance()
+    assert not hasattr(pm, "build_order")       # signing code removed
+    assert not hasattr(pm, "_init_approvals")   # on-chain approval code removed
+
+
+def test_usdc_balance_is_a_read_only_eth_call(env):
+    pm, _ = env
+    pm.get_address_for_private_key = lambda: "0x" + "Ab" * 20  # no key involved
+    sent = {}
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return {"jsonrpc": "2.0", "id": 1, "result": hex(12_340_000)}
+
+    def fake_post(url, json, timeout):
+        sent.update(json)
+        return Resp()
+
+    assert pm.get_usdc_balance(post=fake_post) == 12.34
+    assert sent["method"] == "eth_call"                    # a read, never a transaction
+    call = sent["params"][0]
+    assert call["to"] == pm.usdc_address
+    assert call["data"] == "0x70a08231" + "0" * 24 + "ab" * 20   # balanceOf(address)
+
+
+# --- orders go through Guard + PaperBroker ---------------------------------
+
+def test_market_order_buys_chosen_outcome_via_guard(env):
+    pm, log = env
+    fill = pm.execute_market_order(MARKET, 1000, "Yes")
+    assert fill["token"] == "TOKEN_YES" and fill["price"] == 0.30
+    assert fill["usd"] == Limits().max_trade_usd          # clamped by Guard
+    (rec,) = read_log(log)
+    assert rec["status"] == "filled" and rec["outcome"] == "Yes"
+    assert rec["requested_usd"] == 1000 and rec["question"] == "Will it rain?"
+
+
+def test_execute_order_is_paper_and_buy_only(env):
+    pm, _ = env
+    assert pm.execute_order(0.5, 4, "BUY", "TOKEN_NO")["usd"] == 2.0
+    with pytest.raises(ValueError):
+        pm.execute_order(0.5, 4, "SELL", "TOKEN_NO")
+
+
+def test_guard_logs_refusals(env, tmp_path):
+    pm, log = env
+    (tmp_path / "KILL").touch()
+    with pytest.raises(Refused):
+        pm.execute_market_order(MARKET, 1, "No")
+    (rec,) = read_log(log)
+    assert rec["status"] == "refused" and rec["reason"] == "kill switch present"
+    assert rec["token"] == "TOKEN_NO"
+
+
+# --- Trader.one_best_trade -------------------------------------------------
+
+class FakeAgent:
+    """Stands in for Executor: no LLM, no Chroma."""
+
+    def __init__(self, pm, llm_output="outcome:Yes,\nprice:0.3,\nsize:0.5,\nside:BUY,",
+                 fail=None):
+        self.pm, self.llm_output, self.fail, self.calls = pm, llm_output, fail, 0
+
+    topics = ()
+
+    def filter_events_with_rag(self, events, topic=None):
+        self.topics = (*self.topics, topic)
+        return events
+
+    def map_filtered_events_to_markets(self, events):
+        return [META]
+
+    candidates = [MARKET]
+
+    def filter_markets(self, markets, topic=None):
+        return self.candidates
+
+    def source_best_trade(self, market):
+        self.calls += 1
+        if self.fail:
+            raise self.fail
+        return self.llm_output
+
+    def format_trade_prompt_for_execution(self, best_trade, outcomes):
+        d = parse_best_trade(best_trade, outcomes)
+        return d, d.size_fraction * self.pm.guard.broker.cash
+
+
+def make_trader(pm, lookup=None, **kw):
+    pm.get_all_tradeable_events = lambda: ["event"]
+    agent = FakeAgent(pm, **kw)
+    t = Trader(polymarket=pm, agent=agent, gamma=object(),
+               market_lookup=lookup or (lambda token: None))
+    return t, agent
+
+
+def test_one_best_trade_paper_fills_llm_outcome_and_logs(env):
+    pm, log = env
+    t, _ = make_trader(pm)
+    fill = t.one_best_trade(delay=0)
+    assert fill["token"] == "TOKEN_YES"
+    (rec,) = read_log(log)
+    assert rec["status"] == "filled" and rec["outcome"] == "Yes"
+    assert rec["llm_output"].startswith("outcome:Yes")
+    assert rec["requested_usd"] == 50.0      # 0.5 * $100 paper cash, pre-clamp
+
+
+def test_one_best_trade_retry_is_bounded(env):
+    pm, log = env
+    t, agent = make_trader(pm, fail=ConnectionError("api down"))
+    assert t.one_best_trade(attempts=3, delay=0) is None   # no RecursionError
+    assert agent.calls == 3
+    statuses = [r["status"] for r in read_log(log)]
+    assert statuses == ["error", "error", "error", "gave_up"]
+
+
+def test_one_best_trade_never_retries_a_refusal(env, tmp_path):
+    pm, log = env
+    (tmp_path / "KILL").touch()
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(attempts=3, delay=0) is None
+    assert agent.calls == 1
+    assert [r["status"] for r in read_log(log)] == ["refused"]
+
+
+def test_one_best_trade_logs_unparseable_llm_output(env):
+    pm, log = env
+    t, _ = make_trader(pm, llm_output="price:0.5, size:0.1, side:BUY,")  # no outcome
+    assert t.one_best_trade(attempts=2, delay=0) is None
+    recs = read_log(log)
+    assert [r["status"] for r in recs] == ["error", "error", "gave_up"]
+    assert recs[0]["stage"] == "parse"
+    assert pm.guard.broker.positions == {}   # nothing bought on a guess
+
+
+def test_one_best_trade_skips_sell(env):
+    pm, log = env
+    t, _ = make_trader(pm, llm_output="outcome:No, price:0.7, size:0.1, side:SELL,")
+    assert t.one_best_trade(delay=0) is None
+    (rec,) = read_log(log)
+    assert rec["status"] == "skipped" and rec["outcome"] == "No"
+    assert pm.guard.broker.positions == {}
+
+
+def test_paper_mode_includes_restricted_events_but_live_would_not(env):
+    from agents.utils.objects import SimpleEvent
+    pm, _ = env
+    base = dict(id=1, ticker="t", slug="s", title="T", description="", active=True,
+                closed=False, archived=False, new=False, featured=False,
+                end="2027-01-01", markets="1")
+    events = [SimpleEvent(**base, restricted=True), SimpleEvent(**{**base, "id": 2}, restricted=False)]
+    assert len(pm.filter_events_for_trading(events)) == 2
+    pm.paper_only = False
+    assert [e.id for e in pm.filter_events_for_trading(events)] == [2]
+
+
+def test_market_mapping_skips_closed_and_incomplete_markets(env):
+    from agents.application.executor import Executor
+    pm, _ = env
+    good = {"id": "1", "question": "Q", "endDate": "2027-01-01", "description": "d",
+            "active": True, "closed": False, "funded": True, "rewardsMinSize": 0,
+            "rewardsMaxSpread": 0, "spread": 0.01, "outcomes": '["Yes","No"]',
+            "outcomePrices": '["0.4","0.6"]', "clobTokenIds": '["A","B"]'}
+    raw = {"1": good,
+           "2": {k: v for k, v in good.items() if k != "endDate"} | {"id": "2"},
+           "3": good | {"id": "3", "closed": True}}
+
+    class FakeGamma:
+        def get_market(self, market_id):
+            return raw[market_id]
+
+    class FakeEvent:
+        def json(self):
+            return json.dumps({"metadata": {"markets": "1,2,3"}})
+
+    ex = Executor.__new__(Executor)          # skip LLM / Chroma setup
+    ex.gamma, ex.polymarket = FakeGamma(), pm
+    markets = ex.map_filtered_events_to_markets([(FakeEvent(), 0.1)])
+    assert [m["id"] for m in markets] == [1]
+
+
+# --- portfolio: settlement & reporting --------------------------------------
+
+def gamma_market(closed=False, resolved=False, prices=("0.30", "0.70")):
+    return {"id": 42, "question": "Will it rain?", "closed": closed,
+            "umaResolutionStatus": "resolved" if resolved else None,
+            "outcomes": '["Yes", "No"]', "outcomePrices": json.dumps(list(prices)),
+            "clobTokenIds": '["TOKEN_YES", "TOKEN_NO"]'}
+
+
+def test_settle_resolved_only_settles_resolved_markets(env):
+    from agents.application.portfolio import settle_resolved
+    pm, log = env
+    pm.execute_market_order(MARKET, 3, "Yes")           # 10 sh @ 0.30
+    assert settle_resolved(pm.guard, lambda t: gamma_market(closed=True)) == []
+    (rec,) = settle_resolved(pm.guard,
+                             lambda t: gamma_market(True, True, ("1", "0")))
+    assert rec["pnl"] == pytest.approx(7.0)
+    assert pm.guard.broker.positions == {}
+    assert read_log(log)[-1]["status"] == "settled"
+
+
+def test_report_marks_positions(env):
+    from agents.application.portfolio import format_report, report
+    pm, _ = env
+    pm.execute_market_order(MARKET, 3, "Yes")
+    snap = report(pm.guard.broker, lambda t: gamma_market(prices=("0.60", "0.40")))
+    assert snap["unrealized_pnl"] == pytest.approx(3.0)
+    assert snap["positions"][0]["market"] == "Will it rain? [Yes]"
+    assert "+3.00 vs start" in format_report(snap)
+
+
+def test_trader_does_not_trade_if_settlement_check_fails(env):
+    pm, log = env
+    pm.execute_market_order(MARKET, 1, "Yes")           # an open position
+
+    def down(token):
+        raise ConnectionError("gamma down")
+
+    t, agent = make_trader(pm, lookup=down)
+    assert t.one_best_trade(delay=0) is None
+    assert agent.calls == 0
+    assert read_log(log)[-1] == read_log(log)[-1] | {"status": "error", "stage": "maintain"}
+
+
+META2 = {**META, "id": 43, "question": "Will it snow?",
+         "clob_token_ids": "['SNOW_YES', 'SNOW_NO']"}
+MARKET2 = (FakeDoc(META2), 0.8)
+
+
+def test_trader_skips_market_it_already_holds(env):
+    pm, log = env
+    pm.execute_market_order(MARKET, 1, "No")             # hold the top-ranked market
+    t, agent = make_trader(pm)
+    agent.candidates = [MARKET, MARKET2]
+    fill = t.one_best_trade(delay=0)
+    assert fill["token"] == "SNOW_YES"                   # next-ranked market instead
+    assert read_log(log)[-1]["question"] == "Will it snow?"
+
+
+def test_trader_skips_when_every_candidate_is_held(env):
+    pm, log = env
+    pm.execute_market_order(MARKET, 1, "Yes")
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(delay=0) is None
+    assert agent.calls == 0                              # no LLM spend, no retries
+    rec = read_log(log)[-1]
+    assert rec["status"] == "skipped" and rec["candidates"] == [42]
+
+
+def test_market_order_records_market_id(env):
+    pm, _ = env
+    pm.execute_market_order(MARKET, 1, "Yes")
+    assert pm.guard.broker.held_markets() == {"42"}
+
+
+# --- exit rules ---------------------------------------------------------------
+
+def priced(yes, no=None):
+    no = 1 - yes if no is None else no
+    return lambda token: gamma_market(prices=(str(yes), str(no)))
+
+
+def at(yes):
+    return lambda token, side: yes if token == "TOKEN_YES" else 1 - yes
+
+
+def test_exit_trims_position_over_market_cap(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, log = env
+    b = pm.guard.broker
+    b.buy("TOKEN_YES", 20, 0.30, market_id=42)         # legacy-style $20 position
+    (rec,) = apply_exit_rules(pm.guard, priced(0.30), at(0.30))
+    assert b.positions["TOKEN_YES"][1] == pytest.approx(10.0)
+    assert read_log(log)[-1]["exit_reason"] == "over_market_cap"
+
+
+def test_exit_stop_loss_and_take_profit(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, log = env
+    pm.execute_market_order(MARKET, 3, "Yes")           # 10 sh @ 0.30
+    assert apply_exit_rules(pm.guard, priced(0.20), at(0.20)) == []   # -33%: hold
+    (rec,) = apply_exit_rules(pm.guard, priced(0.15), at(0.15))       # -50%: stop out
+    assert rec["pnl"] == pytest.approx(-1.5)
+    assert read_log(log)[-1]["exit_reason"] == "stop_loss"
+    pm.execute_market_order(MARKET, 3, "Yes")
+    (rec,) = apply_exit_rules(pm.guard, priced(0.96), at(0.96))
+    assert read_log(log)[-1]["exit_reason"] == "take_profit"
+    assert pm.guard.broker.positions == {}
+
+
+def test_exit_skips_closed_markets_and_refused_prices(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, _ = env
+    pm.execute_market_order(MARKET, 3, "Yes")
+    assert apply_exit_rules(pm.guard, lambda t: gamma_market(closed=True,
+                                                             prices=("0.1", "0.9")), at(0.1)) == []
+    assert apply_exit_rules(pm.guard, priced(0.995, 0.005), at(0.995)) == []   # refused, kept
+    assert "TOKEN_YES" in pm.guard.broker.positions
+
+
+# --- dashboard ----------------------------------------------------------------
+
+@pytest.fixture
+def dash(env, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import agents.application.dashboard as d
+    pm, log = env
+    monkeypatch.setenv("PAPER_TRADES_LOG", pm.guard.broker.log_path)
+    monkeypatch.setenv("DECISIONS_LOG", str(log))
+    monkeypatch.setattr(d, "gamma_market_for_token", lambda token: gamma_market())
+    monkeypatch.setattr(d, "best_price", fake_quote)
+    d._market_cache.clear()
+    return TestClient(d.app, base_url=f"http://127.0.0.1:{d.PORT}"), pm, log
+
+
+def test_dashboard_state_shows_positions_limits_and_decisions(dash):
+    client, pm, _ = dash
+    pm.execute_market_order(MARKET, 3, "Yes")
+    s = client.get("/api/state").json()
+    (p,) = s["positions"]
+    assert p["outcome"] == "Yes" and p["question"] == "Will it rain?"
+    assert s["limits"]["trades_today"] == 1 and s["limits"]["kill_switch"] is False
+    assert s["decisions"][0]["status"] == "filled"
+    assert s["deployed_series"][-1]["deployed"] == 3.0
+    assert client.get("/").status_code == 200
+
+
+def test_dashboard_sell_and_kill_switch_go_through_guard(dash, tmp_path):
+    client, pm, log = dash
+    pm.execute_market_order(MARKET, 3, "Yes")
+    r = client.post("/api/sell", json={"token": "TOKEN_YES", "fraction": 0.5})
+    assert r.status_code == 200 and r.json()["shares"] == pytest.approx(5.0)
+    assert client.post("/api/kill", json={"on": True}).json() == {"kill_switch": True}
+    r = client.post("/api/sell", json={"token": "TOKEN_YES", "fraction": 1})
+    assert r.status_code == 409 and "kill switch" in r.json()["detail"]
+    assert [d["status"] for d in read_log(log)][-3:] == ["sold", "kill_switch", "refused"]
+
+
+def test_dashboard_rejects_other_sites(dash):
+    client, pm, _ = dash
+    pm.execute_market_order(MARKET, 3, "Yes")
+    evil = client.post("/api/sell", json={"token": "TOKEN_YES", "fraction": 1},
+                       headers={"Origin": "https://evil.example"})
+    assert evil.status_code == 403
+    form = client.post("/api/kill", content="on=true",
+                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert form.status_code == 415
+    assert client.get("/api/state", headers={"Host": "attacker.example"}).status_code == 403
+    assert "TOKEN_YES" in pm.guard.broker.positions
+
+
+# --- wider search: topic rotation & paged event fetch --------------------------
+
+def test_topic_rotates_every_two_hours(monkeypatch):
+    from agents.application.trade import DEFAULT_TOPICS, current_topic
+    monkeypatch.delenv("PAPER_TOPICS", raising=False)
+    seen = [current_topic(h * 3600) for h in range(0, 2 * len(DEFAULT_TOPICS), 2)]
+    assert seen == DEFAULT_TOPICS                        # each 2h slot, next topic
+    assert current_topic(0) == current_topic(7199)       # stable within a slot
+    monkeypatch.setenv("PAPER_TOPICS", "weather, elections")
+    assert [current_topic(0), current_topic(7200), current_topic(14400)] == \
+        ["weather", "elections", "weather"]
+
+
+def test_trader_passes_topic_and_logs_it(env, monkeypatch):
+    pm, log = env
+    monkeypatch.setenv("PAPER_TOPICS", "weather")
+    t, agent = make_trader(pm)
+    t.one_best_trade(delay=0)
+    assert agent.topics == ("weather",)
+    assert read_log(log)[-1]["topic"] == "weather"
+
+
+def test_events_fetch_pages_by_volume(env, monkeypatch):
+    import agents.polymarket.polymarket as mod
+    pm, _ = env
+    calls = []
+
+    def ev(i):
+        return {"id": str(i), "ticker": "t", "slug": "s", "title": f"E{i}", "active": True,
+                "closed": False, "archived": False, "new": False, "featured": False,
+                "restricted": False, "endDate": "2027-01-01", "markets": [{"id": "1"}]}
+
+    class Res:
+        status_code = 200
+        def __init__(self, data): self._d = data
+        def json(self): return self._d
+
+    def fake_get(url, params=None, timeout=None):
+        calls.append(params)
+        n = 100 if params["offset"] < 200 else 30              # third page is short
+        return Res([ev(params["offset"] + i) for i in range(n)])
+
+    monkeypatch.setattr(mod.httpx, "get", fake_get)
+    monkeypatch.setenv("EVENTS_TO_FETCH", "500")
+    events = pm.get_all_events()
+    assert len(events) == 230 and [c["offset"] for c in calls] == [0, 100, 200]
+    assert all(c["order"] == "volume24hr" and c["closed"] == "false" for c in calls)
+
+
+def test_trader_skips_untradeable_longshots(env):
+    pm, log = env
+    longshot = (FakeDoc({**META2, "id": 44, "outcome_prices": "['0.0015', '0.9985']",
+                         "clob_token_ids": "['LS_YES', 'LS_NO']"}), 0.95)
+    t, agent = make_trader(pm)
+    agent.candidates = [longshot, MARKET]
+    assert t.one_best_trade(delay=0)["token"] == "TOKEN_YES"   # longshot passed over
+    agent.candidates = [longshot]
+    assert t.one_best_trade(delay=0) is None
+    assert read_log(log)[-1]["status"] == "skipped"
+
+
+# --- order book, selection rules, event tagging ------------------------------------
+
+def test_best_price_uses_ask_to_buy_and_bid_to_sell():
+    from agents.polymarket.book import NoLiquidity, best_price
+
+    class Res:
+        def __init__(self, d): self.d = d
+        def raise_for_status(self): pass
+        def json(self): return self.d
+
+    book = {"bids": [{"price": "0.01"}, {"price": "0.02"}],
+            "asks": [{"price": "0.03"}, {"price": "0.023"}]}
+    get = lambda url, params=None, timeout=None: Res(book)
+    assert best_price("t", "BUY", get) == 0.023
+    assert best_price("t", "SELL", get) == 0.02
+    with pytest.raises(NoLiquidity):
+        best_price("t", "SELL", lambda *a, **k: Res({"bids": [], "asks": []}))
+
+
+def test_buys_fill_at_the_ask_not_the_mid(env):
+    pm, _ = env
+    pm.quote = lambda token, side: 0.33 if side == "BUY" else 0.27
+    assert pm.execute_market_order(MARKET, 3, "Yes")["price"] == 0.33
+
+
+def test_implausible_edge_rule():
+    from agents.application.trade import implausible_edge
+    s = {"max_edge_ratio": 3.0, "max_edge_abs": 0.25}
+    assert implausible_edge(0.15, 0.022, s)          # AGI: ~7x the market
+    assert implausible_edge(0.80, 0.50, s)           # 30 points away
+    assert implausible_edge(0.40, 0.30, s) is None   # modest disagreement: trade
+
+
+def test_trader_skips_implausible_llm_edge(env):
+    pm, log = env
+    t, _ = make_trader(pm, llm_output="outcome:Yes, price:0.95, size:0.1, side:BUY,")
+    assert t.one_best_trade(delay=0) is None
+    rec = read_log(log)[-1]
+    assert rec["status"] == "skipped" and "market price" in rec["reason"]
+    assert pm.guard.broker.positions == {}
+
+
+def test_trader_skips_markets_below_min_entry_price(env, monkeypatch):
+    pm, _ = env
+    monkeypatch.setenv("MIN_ENTRY_PRICE", "0.35")    # META's Yes is 0.30
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(delay=0) is None and agent.calls == 0
+
+
+def test_trader_skips_markets_in_held_event(env):
+    pm, _ = env
+    pm.guard.place("OTHER", 5, 0.5, market_id=99, event_id="E1")
+    same_event = (FakeDoc({**META, "event_id": "E1"}), 0.9)
+    t, agent = make_trader(pm)
+    agent.candidates = [same_event, MARKET2]
+    assert t.one_best_trade(delay=0)["token"] == "SNOW_YES"
+
+
+def test_maintain_tags_legacy_positions_with_event(env):
+    pm, _ = env
+    pm.guard.broker.buy("TOKEN_YES", 5, 0.3)          # legacy fill: no ids
+    market = gamma_market() | {"events": [{"id": 777}]}
+    t, _ = make_trader(pm, lookup=lambda token: market)
+    t.maintain_positions()
+    assert pm.guard.broker.events["TOKEN_YES"] == "777"

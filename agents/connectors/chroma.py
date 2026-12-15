@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import uuid
 
 from langchain_openai import OpenAIEmbeddings
 from langchain_community.document_loaders import JSONLoader
@@ -54,7 +55,7 @@ class PolymarketRAG:
         response_docs = local_db.similarity_search_with_score(query=query)
         return response_docs
 
-    def events(self, events: "list[SimpleEvent]", prompt: str) -> "list[tuple]":
+    def events(self, events: "list[SimpleEvent]", prompt: str, k: int = 4) -> "list[tuple]":
         # create local json file
         local_events_directory: str = "./local_db_events"
         if not os.path.isdir(local_events_directory):
@@ -82,14 +83,17 @@ class PolymarketRAG:
         loaded_docs = loader.load()
         embedding_function = OpenAIEmbeddings(model="text-embedding-3-small")
         vector_db_directory = f"{local_events_directory}/chroma"
+        # A fresh collection per call: reusing the default one in the same
+        # process re-adds every document, so results came back duplicated.
         local_db = Chroma.from_documents(
-            loaded_docs, embedding_function, persist_directory=vector_db_directory
+            loaded_docs, embedding_function, persist_directory=vector_db_directory,
+            collection_name=f"c_{uuid.uuid4().hex}",
         )
 
         # query
-        return local_db.similarity_search_with_score(query=prompt)
+        return local_db.similarity_search_with_score(query=prompt, k=k)
 
-    def markets(self, markets: "list[SimpleMarket]", prompt: str) -> "list[tuple]":
+    def markets(self, markets: "list[SimpleMarket]", prompt: str, k: int = 4) -> "list[tuple]":
         # create local json file
         local_events_directory: str = "./local_db_markets"
         if not os.path.isdir(local_events_directory):
@@ -106,6 +110,7 @@ class PolymarketRAG:
             metadata["outcome_prices"] = record.get("outcome_prices")
             metadata["question"] = record.get("question")
             metadata["clob_token_ids"] = record.get("clob_token_ids")
+            metadata["event_id"] = record.get("event_id")
 
             return metadata
 
@@ -119,9 +124,12 @@ class PolymarketRAG:
         loaded_docs = loader.load()
         embedding_function = OpenAIEmbeddings(model="text-embedding-3-small")
         vector_db_directory = f"{local_events_directory}/chroma"
+        # A fresh collection per call: reusing the default one in the same
+        # process re-adds every document, so results came back duplicated.
         local_db = Chroma.from_documents(
-            loaded_docs, embedding_function, persist_directory=vector_db_directory
+            loaded_docs, embedding_function, persist_directory=vector_db_directory,
+            collection_name=f"c_{uuid.uuid4().hex}",
         )
 
         # query
-        return local_db.similarity_search_with_score(query=prompt)
+        return local_db.similarity_search_with_score(query=prompt, k=k)

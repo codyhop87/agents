@@ -15,6 +15,7 @@ from agents.connectors.chroma import PolymarketRAG as Chroma
 from agents.utils.objects import SimpleEvent, SimpleMarket
 from agents.application.prompts import Prompter
 from agents.polymarket.polymarket import Polymarket
+from agents.utils.trading import TradeDecision, parse_best_trade
 
 def retain_keys(data, keys_to_retain):
     if isinstance(data, dict):
@@ -29,10 +30,12 @@ def retain_keys(data, keys_to_retain):
         return data
 
 class Executor:
-    def __init__(self, default_model='gpt-3.5-turbo-16k') -> None:
+    def __init__(self, default_model: str | None = None, polymarket: Polymarket | None = None) -> None:
         load_dotenv()
+        # gpt-3.5-turbo-16k is retired; override with OPENAI_MODEL in .env.
+        default_model = default_model or (os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
         max_token_model = {'gpt-3.5-turbo-16k':15000, 'gpt-4-1106-preview':95000}
-        self.token_limit = max_token_model.get(default_model)
+        self.token_limit = max_token_model.get(default_model, 95000)
         self.prompter = Prompter()
         self.openai_api_key = os.getenv("OPENAI_API_KEY")
         self.llm = ChatOpenAI(
@@ -41,7 +44,7 @@ class Executor:
         )
         self.gamma = Gamma()
         self.chroma = Chroma()
-        self.polymarket = Polymarket()
+        self.polymarket = polymarket or Polymarket()
 
     def get_llm_response(self, user_input: str) -> str:
         system_message = SystemMessage(content=str(self.prompter.market_analyst()))
@@ -127,12 +130,13 @@ class Executor:
         result = self.llm.invoke(prompt)
         return result.content
 
-    def filter_events_with_rag(self, events: "list[SimpleEvent]") -> str:
-        prompt = self.prompter.filter_events()
+    def filter_events_with_rag(self, events: "list[SimpleEvent]", topic: str | None = None) -> str:
+        prompt = self.prompter.filter_events(topic)
         print()
         print("... prompting ... ", prompt)
         print()
-        return self.chroma.events(events, prompt)
+        k = int(os.getenv("EVENT_CANDIDATES") or 8)
+        return self.chroma.events(events, prompt, k=k)
 
     def map_filtered_events_to_markets(
         self, filtered_events: "list[SimpleEvent]"
@@ -140,19 +144,29 @@ class Executor:
         markets = []
         for e in filtered_events:
             data = json.loads(e[0].json())
+            event_id = data["metadata"].get("id")
             market_ids = data["metadata"]["markets"].split(",")
             for market_id in market_ids:
                 market_data = self.gamma.get_market(market_id)
-                formatted_market_data = self.polymarket.map_api_to_market(market_data)
+                if market_data.get("closed") or not market_data.get("active", True):
+                    continue  # can't trade a closed market
+                try:
+                    formatted_market_data = self.polymarket.map_api_to_market(market_data)
+                except (KeyError, TypeError, ValueError) as e:
+                    # e.g. no endDate / clobTokenIds yet: skip, don't abort the run
+                    print(f"skipping market {market_id}: missing/invalid {e}")
+                    continue
+                formatted_market_data["event_id"] = event_id
                 markets.append(formatted_market_data)
         return markets
 
-    def filter_markets(self, markets) -> "list[tuple]":
-        prompt = self.prompter.filter_markets()
+    def filter_markets(self, markets, topic: str | None = None) -> "list[tuple]":
+        prompt = self.prompter.filter_markets(topic)
         print()
         print("... prompting ... ", prompt)
         print()
-        return self.chroma.markets(markets, prompt)
+        k = int(os.getenv("MARKET_CANDIDATES") or 20)
+        return self.chroma.markets(markets, prompt, k=k)
 
     def source_best_trade(self, market_object) -> str:
         market_document = market_object[0].dict()
@@ -181,12 +195,18 @@ class Executor:
         print()
         return content
 
-    def format_trade_prompt_for_execution(self, best_trade: str) -> float:
-        data = best_trade.split(",")
-        # price = re.findall("\d+\.\d+", data[0])[0]
-        size = re.findall("\d+\.\d+", data[1])[0]
-        usdc_balance = self.polymarket.get_usdc_balance()
-        return float(size) * usdc_balance
+    def format_trade_prompt_for_execution(
+        self, best_trade: str, outcomes, balance: float | None = None
+    ) -> "tuple[TradeDecision, float]":
+        """Parse the LLM's trade into (decision incl. chosen outcome, amount in USD).
+
+        USD amount = decision.size_fraction * balance. balance defaults to the
+        paper broker's cash so this works without a wallet.
+        """
+        decision = parse_best_trade(best_trade, outcomes)
+        if balance is None:
+            balance = self.polymarket.guard.broker.cash
+        return decision, decision.size_fraction * balance
 
     def source_best_market_to_create(self, filtered_markets) -> str:
         prompt = self.prompter.create_new_market(filtered_markets)

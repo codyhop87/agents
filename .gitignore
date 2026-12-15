@@ -27,3 +27,9 @@ archive.zip
 .cache
 .DS_Store
 local_db*
+
+# paper trading / decision audit logs
+paper_trades.jsonl
+decisions.jsonl
+logs/
+paper_trades.jsonl.lock
