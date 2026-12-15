@@ -600,6 +600,7 @@ function decisionSummary(d) {
   if (d.status === "sold") bits.push(`sold ${d.fill.shares.toFixed(1)} sh at ${price(d.fill.price)} · P&L ${signed(d.fill.pnl)} · ${esc(d.exit_reason)}`);
   if (d.status === "settled") bits.push(`paid ${usd(d.payout)} · P&L ${signed(d.pnl)}`);
   if (d.status === "kill_switch") bits.push(d.on ? "turned on" : "turned off");
+  if (d.flipped_from) bits.push(`LLM said ${esc(d.flipped_from)}, so it bought the other side`);
   if (d.reason) bits.push(esc(d.reason));
   if (d.error) bits.push(`${esc(d.stage)}: ${esc(short(d.error, 140))}`);
   if (d.status === "skipped" && d.candidates) bits.push(`candidates ${esc(d.candidates.join(", "))}`);
@@ -814,7 +815,7 @@ function stationState() {
 /* --- the rooms --- */
 const ROOMS = [
   {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#35d7ff", floor: ["#132c44", "#17344f"], wall: "#0c1d30", go: "sec-decisions",
-   info: "Each run searches the 300 most-traded open Polymarket events for the current topic and shortlists 20 markets. Markets you already hold, and long shots under 5¢ or over 95¢, are skipped.",
+   info: "Each run searches the 300 most-traded Polymarket events that resolve within 30 days, for the current topic, and shortlists 20 markets. It skips markets you already hold, markets it passed on in the last 24 hours, and long shots under 5¢ or over 95¢.",
    pill: (S) => S.topic,
    line: (S) => S.halted ? "Asleep: trading halted" : `Scanning ${S.topic} markets` + (S.lastRunTs ? ` · last run ${ago(S.lastRunTs)}` : ""),
    rows: (S) => [["Topic", S.topic], ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Next run", S.next], ["Rotation", "every 2h"]],
@@ -838,7 +839,7 @@ const ROOMS = [
      plant(c, 2, 44);
    }},
   {id: "oracle", name: "Oracle Lab", crew: "Oracle", role: "LLM forecaster", color: "#ff4fd8", floor: ["#33163b", "#3c1c45"], wall: "#220e28", go: "sec-decisions",
-   info: "The language model reads the shortlisted markets and estimates the probability of one outcome. If its estimate is more than 3× the market price, or more than 25 points away from it, the trade is skipped as implausible.",
+   info: "The language model reads the shortlisted markets and estimates the probability of one outcome. It buys only when its estimate beats the market price by at least 2 points. If it thinks an outcome is overpriced, it buys the other side instead. Estimates more than 3× the market price, or more than 25 points away, are skipped as implausible.",
    pill: (S) => S.estimate ? `${pctf(S.estimate.llm_price)} vs ${pctf(S.estimate.market_price)}` : "idle",
    line: (S) => S.halted ? "Asleep: trading halted" : S.estimate ? `Rated “${short(S.estimate.question, 34)}” ${pctf(S.estimate.llm_price)} vs market ${pctf(S.estimate.market_price)}` : "Waiting for the next run",
    rows: (S) => [["Last estimate", S.estimate ? pctf(S.estimate.llm_price) : "–"], ["Market price", S.estimate ? pctf(S.estimate.market_price) : "–"],
@@ -1081,9 +1082,9 @@ function comm(d) {
   const q = d.question ? `“${short(d.question, 70)}”` : "";
   const exitReason = (d.exit_reason || "").replace(/_/g, " ");
   const by = {
-    filled: ["trading", `Filled ${d.outcome || ""} on ${q}: ${d.fill ? usd(d.fill.usd) + " at " + cents(d.fill.price) : ""}.`],
+    filled: ["trading", `Filled ${d.outcome || ""} on ${q}: ${d.fill ? usd(d.fill.usd) + " at " + cents(d.fill.price) : ""}${d.flipped_from ? " (betting against the other side)" : ""}.`],
     refused: ["risk", `Blocked a buy${q ? " on " + q : ""}: ${d.reason}.`],
-    skipped: /x the market|points from|implausible|over \d/i.test(d.reason || "") ? ["oracle", `Passing on ${q}: ${d.reason}.`] : ["scout", `Nothing worth trading${q ? " (" + q + ")" : ""}: ${d.reason || "no candidate"}.`],
+    skipped: /x the market|points from|implausible|over \d|no edge|above the market/i.test(d.reason || "") ? ["oracle", `Passing on ${q}: ${d.reason}.`] : ["scout", `Nothing worth trading${q ? " (" + q + ")" : ""}: ${d.reason || "no candidate"}.`],
     sold: [/take|stop|cap/.test(exitReason) ? "exits" : "trading", `Sold ${d.fill ? d.fill.shares.toFixed(0) : ""} shares of ${q} (${exitReason || "manual"}), P&L ${d.fill ? signed(d.fill.pnl) : "?"}.`],
     settled: ["archive", `${q} resolved: ${d.pnl >= 0 ? "won" : "lost"} ${usd(Math.abs(d.pnl ?? 0))}.`],
     error: ["mission", `Snag in ${d.stage || "a run"}: ${short(d.error || "", 120)}. Retrying.`],
