@@ -134,7 +134,9 @@ positions). Buys fill at the order book's best ask and sells at the best bid.
 The agent only considers markets priced 5-95% that resolve within 30 days (so
 results arrive in weeks), passes over any market it skipped or was refused on in
 the last 24 hours, and skips trades where the LLM's probability is implausibly
-far from the market's. Every decision is logged to
+far from the market's. It buys only when the LLM's probability beats the market
+price by at least 2 points; when the LLM says an outcome is overpriced, it buys
+the other side of the (two-outcome) market instead. Every decision is logged to
 `decisions.jsonl`; fills, sells and settlements to `paper_trades.jsonl`.
 Create a file named `KILL` to halt all trading.
 

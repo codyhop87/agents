@@ -54,7 +54,8 @@ def read_log(path):
 def env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("POLYGON_WALLET_PRIVATE_KEY", raising=False)
-    for name in ("MAX_DAYS_TO_RESOLVE", "SKIP_COOLDOWN_HOURS", "MIN_ENTRY_PRICE"):
+    for name in ("MAX_DAYS_TO_RESOLVE", "SKIP_COOLDOWN_HOURS", "MIN_ENTRY_PRICE", "MIN_EDGE",
+                 "MAX_EDGE_RATIO", "MAX_EDGE_ABS"):
         monkeypatch.delenv(name, raising=False)   # defaults, not the user's .env
     log = tmp_path / "decisions.jsonl"
     guard = Guard(
@@ -156,7 +157,7 @@ def test_guard_logs_refusals(env, tmp_path):
 class FakeAgent:
     """Stands in for Executor: no LLM, no Chroma."""
 
-    def __init__(self, pm, llm_output="outcome:Yes,\nprice:0.3,\nsize:0.5,\nside:BUY,",
+    def __init__(self, pm, llm_output="outcome:Yes,\nprice:0.4,\nsize:0.5,\nside:BUY,",
                  fail=None):
         self.pm, self.llm_output, self.fail, self.calls = pm, llm_output, fail, 0
 
@@ -232,13 +233,45 @@ def test_one_best_trade_logs_unparseable_llm_output(env):
     assert pm.guard.broker.positions == {}   # nothing bought on a guess
 
 
-def test_one_best_trade_skips_sell(env):
+def test_sell_verdict_buys_the_other_side(env):
     pm, log = env
-    t, _ = make_trader(pm, llm_output="outcome:No, price:0.7, size:0.1, side:SELL,")
+    # Market: No at 0.70. LLM: "No is overpriced, it's 60%" => Yes is 40% vs 0.30.
+    t, _ = make_trader(pm, llm_output="outcome:No, price:0.6, size:0.1, side:SELL,")
+    fill = t.one_best_trade(delay=0)
+    assert fill["token"] == "TOKEN_YES"
+    (rec,) = read_log(log)
+    assert rec["status"] == "filled" and rec["outcome"] == "Yes" and rec["side"] == "BUY"
+    assert rec["llm_price"] == pytest.approx(0.4)
+    assert rec["flipped_from"] == "SELL No at 0.6"
+
+
+def test_sell_verdict_without_edge_on_the_other_side_is_skipped(env):
+    pm, log = env
+    # "Sell No at 0.75" contradicts itself: No's market price is only 0.70,
+    # so the other side (Yes at 0.25 vs 0.30) has no edge.
+    t, _ = make_trader(pm, llm_output="outcome:No, price:0.75, size:0.1, side:SELL,")
     assert t.one_best_trade(delay=0) is None
     (rec,) = read_log(log)
-    assert rec["status"] == "skipped" and rec["outcome"] == "No"
+    assert rec["status"] == "skipped" and rec["reason"].startswith("no edge")
     assert pm.guard.broker.positions == {}
+
+
+def test_buy_without_edge_is_skipped(env):
+    pm, log = env
+    t, agent = make_trader(pm, llm_output="outcome:Yes, price:0.31, size:0.1, side:BUY,")
+    assert t.one_best_trade(delay=0) is None            # 0.31 vs 0.30: inside the 2-point margin
+    assert read_log(log)[0]["reason"].startswith("no edge")
+    assert agent.calls == 1                             # a decision, not retried
+
+
+def test_opposite_buy_needs_two_outcomes():
+    from agents.utils.trading import TradeDecision, opposite_buy
+    d = TradeDecision(price=0.65, size_fraction=0.1, side="SELL", outcome="Yes")
+    flipped = opposite_buy(d, "['Yes', 'No']")
+    assert (flipped.outcome, flipped.side, flipped.size_fraction) == ("No", "BUY", 0.1)
+    assert flipped.price == pytest.approx(0.35)
+    assert opposite_buy(TradeDecision(0.65, 0.1, "SELL", "Lakers"), ["Lakers", "Celtics"]).outcome == "Celtics"
+    assert opposite_buy(d, ["A", "B", "C"]) is None
 
 
 def test_paper_mode_includes_restricted_events_but_live_would_not(env):

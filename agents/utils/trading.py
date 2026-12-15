@@ -11,6 +11,20 @@ from datetime import datetime, timedelta, timezone
 MIN_HOURS_TO_RESOLVE = 1   # skip markets about to close (in-play, thin books)
 
 
+def opposite_buy(decision: "TradeDecision", outcomes) -> "TradeDecision | None":
+    """A SELL of one outcome, restated as a BUY of the other in a two-outcome
+    market. The LLM's `price` is its probability for the outcome it named, so
+    the other outcome gets 1 - price. None if the market isn't two-outcome."""
+    names = [str(o) for o in _as_list(outcomes)]
+    if len(names) != 2:
+        return None
+    other = [o for o in names if o.lower() != decision.outcome.lower()]
+    if len(other) != 1:
+        return None
+    return TradeDecision(price=round(1 - decision.price, 6),
+                         size_fraction=decision.size_fraction, side="BUY", outcome=other[0])
+
+
 def _setting(name: str, default: float) -> float | None:
     """Positive number from the environment; empty means default, "off"/"none"
     disables (returns None), anything else invalid raises (fail closed)."""

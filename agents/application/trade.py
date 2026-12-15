@@ -7,7 +7,8 @@ from agents.application.portfolio import (
     settle_resolved,
     tag_positions,
 )
-from agents.utils.trading import max_days_to_resolve, resolves_in_window, skip_cooldown_hours
+from agents.utils.trading import (max_days_to_resolve, opposite_buy, resolves_in_window,
+                                  skip_cooldown_hours)
 from guardrails import Refused, run_bounded
 
 import ast
@@ -38,10 +39,20 @@ def strategy_settings() -> dict:
     max_edge_ratio / max_edge_abs: skip a trade when the LLM's probability is
         more than ratio x the market price, or more than abs away from it. Real
         mispricings that large are rare; an LLM that confident usually isn't.
+    min_edge: buy only if the LLM's probability beats the market price by at
+        least this much (covers the spread); otherwise there's nothing to gain.
     """
     return {"min_entry_price": _env_float("MIN_ENTRY_PRICE", 0.05),
+            "min_edge": _env_float("MIN_EDGE", 0.02),
             "max_edge_ratio": _env_float("MAX_EDGE_RATIO", 3.0),
             "max_edge_abs": _env_float("MAX_EDGE_ABS", 0.25)}
+
+
+def no_edge(llm_prob: float, market_price: float, s: dict) -> str | None:
+    if llm_prob < market_price + s["min_edge"]:
+        return (f"no edge: LLM estimate {llm_prob:.3f} is not at least "
+                f"{s['min_edge']:g} above the market price {market_price:.3f}")
+    return None
 
 
 def implausible_edge(llm_prob: float, market_price: float, s: dict) -> str | None:
@@ -180,22 +191,28 @@ class Trader:
             decision, amount = self.agent.format_trade_prompt_for_execution(
                 best_trade, outcomes
             )
+            if decision.side == "SELL":
+                # "Sell Yes" (it's overpriced) is the same bet as "buy No"; the
+                # paper broker only buys, so restate it that way.
+                flipped = opposite_buy(decision, outcomes)
+                if flipped is None:
+                    ctx.update(llm_price=decision.price, side="SELL", outcome=decision.outcome)
+                    self._log("skipped", reason="SELL on a market without exactly two outcomes", **ctx)
+                    print("6. SKIPPED: SELL on a market without exactly two outcomes")
+                    return None
+                ctx["flipped_from"] = f"SELL {decision.outcome} at {decision.price:g}"
+                decision = flipped
             ctx.update(llm_price=decision.price, size_fraction=decision.size_fraction,
                        side=decision.side, outcome=decision.outcome)
 
             prices = dict(zip([str(o).lower() for o in outcomes],
                               ast.literal_eval(metadata["outcome_prices"])))
             market_price = float(prices[decision.outcome.lower()])
-            why = implausible_edge(decision.price, market_price, strategy_settings())
-            if decision.side == "BUY" and why:
+            s = strategy_settings()
+            why = no_edge(decision.price, market_price, s) or implausible_edge(decision.price, market_price, s)
+            if why:
                 self._log("skipped", reason=why, market_price=market_price, **ctx)
                 print(f"6. SKIPPED: {why}")
-                return None
-
-            if decision.side != "BUY":
-                # Paper broker holds no inventory to sell; a decision, not an error.
-                self._log("skipped", reason="SELL not supported by paper broker", **ctx)
-                print("6. SKIPPED: SELL not supported by paper broker")
                 return None
 
             stage = "order"
