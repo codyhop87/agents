@@ -9,6 +9,7 @@ from other origins, so no other website in your browser can drive it.
 """
 import json
 import os
+import plistlib
 import time
 from pathlib import Path
 
@@ -56,6 +57,20 @@ def market_for(token: str, fresh: bool = False):
         return hit[1] if hit else None
     _market_cache[token] = (time.time(), market)
     return market
+
+
+SCHEDULE_PLIST = Path.home() / "Library/LaunchAgents/local.polymarket-agents.paper-trade.plist"
+
+
+def schedule_info(plist: Path = SCHEDULE_PLIST) -> dict:
+    """Hours the launchd paper-trade job runs at, if it is installed."""
+    try:
+        with open(plist, "rb") as f:
+            data = plistlib.load(f)
+    except (OSError, plistlib.InvalidFileException):
+        return {"installed": False, "hours": []}
+    hours = sorted({int(d.get("Hour", 0)) for d in data.get("StartCalendarInterval", [])})
+    return {"installed": True, "hours": hours}
 
 
 def read_jsonl(path: str, limit: int | None = None) -> list:
@@ -158,12 +173,14 @@ def state():
             "trades_today": guard.trades_today, "max_trades_per_day": L.max_trades_per_day,
             "exposure": broker.exposure(), "max_open_exposure_usd": L.max_open_exposure_usd,
             "max_market_exposure_usd": L.max_market_exposure_usd,
+            "max_event_exposure_usd": L.max_event_exposure_usd,
             "realized_loss_today": guard.realized_loss_today,
             "max_daily_loss_usd": L.max_daily_loss_usd,
             "stop_loss_pct": L.stop_loss_pct, "take_profit_price": L.take_profit_price,
             "kill_switch": Path(L.kill_switch_file).exists(),
         },
         "deployed_series": series,
+        "schedule": schedule_info(),
         "trades": list(reversed(records)),
         "decisions": list(reversed(read_jsonl(decisions_path(), limit=500))),
     }

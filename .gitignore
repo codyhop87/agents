@@ -32,3 +32,4 @@ local_db*
 paper_trades.jsonl
 decisions.jsonl
 logs/
+paper_trades.jsonl.lock

@@ -108,12 +108,294 @@ svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; str
 }
 .tooltip b { font-weight: 600; }
 .empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+/* ---------- desk scene ---------- */
+.scene-root {
+  --wall: #f3e9dc; --wall-2: #ead9c4; --floor: #c9a57f; --floor-2: #b8916a; --rug: #d97a5b;
+  --desk: #8a5a3b; --desk-top: #a26d48; --desk-leg: #6f4529;
+  --bezel: #2b2f36; --screen: #0f1a2b; --screen-ink: #9fd3ff; --screen-dim: #4b6a8a;
+  --hoodie: #4f6bd8; --hoodie-2: #3f57b8; --skin: #f0c39d; --hair: #3a2a22; --pants: #39424f;
+  --chair: #3b3f47; --cork: #c79a62; --note-1: #ffe58a; --note-2: #ffc1d4; --note-3: #b8f0c8;
+  --mug: #e8574a; --plant: #3d9a5b; --pot: #c56a43; --lamp: #e9b949; --shadow: rgba(0,0,0,.12);
+  --glow: rgba(255, 220, 140, 0); --steam: #a9a39a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .scene-root {
+    --wall: #2a2d3e; --wall-2: #23263a; --floor: #3a3346; --floor-2: #2f2a3b; --rug: #7a3f4f;
+    --desk: #5a3d2b; --desk-top: #6e4a33; --desk-leg: #48301f; --cork: #8a6a45; --shadow: rgba(0,0,0,.35);
+    --glow: rgba(255, 210, 120, .22); --steam: #e6e6e6;
+  }
+}
+:root[data-theme="dark"] .scene-root {
+  --wall: #2a2d3e; --wall-2: #23263a; --floor: #3a3346; --floor-2: #2f2a3b; --rug: #7a3f4f;
+  --desk: #5a3d2b; --desk-top: #6e4a33; --desk-leg: #48301f; --cork: #8a6a45; --shadow: rgba(0,0,0,.35);
+  --glow: rgba(255, 210, 120, .22); --steam: #e6e6e6;
+}
+.scene-wrap { max-width: 1100px; margin: 0 auto; }
+.scene-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.scene {
+  position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+  background: var(--wall); box-shadow: 0 10px 30px var(--shadow);
+}
+.scene svg { display: block; width: 100%; height: auto; }
+.scene svg text { stroke: none; paint-order: normal; }
+.scene svg [hidden] { display: none; }   /* the hidden attribute does nothing on SVG by default */
+#monitor { cursor: pointer; outline: none; }
+#monitor .screen-glow { transition: opacity .2s; opacity: 0; }
+#monitor:hover .screen-glow, #monitor:focus-visible .screen-glow { opacity: 1; }
+#monitor:focus-visible .bezel { stroke: #9fd3ff; stroke-width: 3; }
+.open-hint { opacity: 0; transition: opacity .2s; }
+#monitor:hover .open-hint, #monitor:focus-visible .open-hint { opacity: 1; }
+.bubble {
+  position: absolute; max-width: 34%; transform: translate(-18%, -100%);
+  background: #fff; color: #191919; border-radius: 14px; padding: 9px 12px; font-size: 13px; line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none;
+}
+.bubble::after {
+  content: ""; position: absolute; left: 18%; bottom: -9px; border: 9px solid transparent;
+  border-top-color: #fff; border-bottom: 0;
+}
+.bubble small { display: block; color: #666; margin-top: 2px; }
+.scene-caption { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; margin-top: 12px; color: var(--text-secondary); font-size: 13px; }
+.scene-caption b { color: var(--text-primary); font-weight: 600; font-size: 15px; }
+.hint { margin-left: auto; }
+.hint kbd { font: inherit; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }
+
+/* animations (off for reduced motion) */
+@keyframes type-l { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes type-r { 0%,100% { transform: translateY(-3px); } 50% { transform: translateY(0); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateY(-14px); } }
+@keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(1.5px); } }
+@keyframes zz { 0% { opacity: 0; transform: translate(0,0) scale(.8); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(14px,-26px) scale(1.15); } }
+@keyframes cursor { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
+@keyframes sweat { 0%,100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(3px); opacity: 1; } }
+.hand-l { animation: type-l .32s ease-in-out infinite; transform-box: fill-box; }
+.hand-r { animation: type-r .32s ease-in-out infinite; transform-box: fill-box; }
+.eye { animation: blink 4.5s infinite; transform-box: fill-box; transform-origin: center; }
+.steam path { animation: steam 2.6s ease-out infinite; }
+.steam path:nth-child(2) { animation-delay: .9s; } .steam path:nth-child(3) { animation-delay: 1.7s; }
+.head { animation: bob 1.3s ease-in-out infinite; }
+.cursor { animation: cursor 1s steps(1) infinite; }
+.zz text { animation: zz 2.4s ease-out infinite; } .zz text:nth-child(2) { animation-delay: .8s; } .zz text:nth-child(3) { animation-delay: 1.6s; }
+.sweat { animation: sweat 1.6s ease-in-out infinite; }
+.asleep .hand-l, .asleep .hand-r, .asleep .head { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hand-l, .hand-r, .eye, .steam path, .head, .cursor, .zz text, .sweat { animation: none !important; }
+}
+
+/* dashboard sheet */
+.dash {
+  position: fixed; inset: 0; overflow: auto; z-index: 10; background: var(--page);
+  padding: 24px clamp(16px, 3vw, 40px) 48px;
+}
+.dash.opening { animation: zoom-in .38s cubic-bezier(.2,.7,.2,1); }
+@keyframes zoom-in { from { transform: scale(.18); opacity: 0; border-radius: 40px; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dash.opening { animation: none; } }
+
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none; }
 </style>
 </head>
 <body>
 <div class="viz-root">
+  <main class="scene-wrap scene-root" id="desk">
+    <div class="scene-top">
+      <h1>Paper trading</h1>
+      <span class="badge">Paper only · no real orders</span>
+      <span class="spacer"></span>
+      <button id="theme-desk" title="Toggle light/dark">◐</button>
+    </div>
+    <div class="scene" id="scene">
+      <svg viewBox="0 0 800 500" role="img" aria-labelledby="scene-title">
+        <title id="scene-title">A trader at his desk. Click his computer to open the dashboard.</title>
+        <defs>
+          <linearGradient id="sky-day" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#d9f0ff"/></linearGradient>
+          <linearGradient id="sky-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5ca5"/><stop offset="1" stop-color="#f6a57a"/></linearGradient>
+          <linearGradient id="sky-night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1530"/><stop offset="1" stop-color="#26305a"/></linearGradient>
+          <radialGradient id="lamp-light" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#ffe7a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/></radialGradient>
+          <clipPath id="screen-clip"><rect x="452" y="166" width="246" height="132" rx="4"/></clipPath>
+        </defs>
+
+        <!-- room -->
+        <rect width="800" height="400" fill="var(--wall)"/>
+        <rect y="360" width="800" height="40" fill="var(--wall-2)"/>
+        <rect y="400" width="800" height="100" fill="var(--floor)"/>
+        <rect y="400" width="800" height="6" fill="var(--floor-2)"/>
+        <ellipse cx="420" cy="462" rx="300" ry="26" fill="var(--rug)" opacity=".55"/>
+
+        <!-- window (sky follows your local time) -->
+        <g id="window">
+          <rect x="52" y="52" width="186" height="158" rx="8" fill="#fff" opacity=".9"/>
+          <rect id="sky" x="62" y="62" width="166" height="138" rx="4" fill="url(#sky-day)"/>
+          <circle id="sun" cx="190" cy="100" r="16" fill="#ffd84a"/>
+          <g id="moon" hidden><circle cx="190" cy="98" r="14" fill="#f4f1d6"/><circle cx="197" cy="93" r="12" fill="#1a2447"/></g>
+          <g id="stars" hidden fill="#fff">
+            <circle cx="90" cy="84" r="1.6"/><circle cx="130" cy="110" r="1.2"/><circle cx="160" cy="76" r="1.4"/>
+            <circle cx="105" cy="140" r="1.1"/><circle cx="150" cy="160" r="1.5"/><circle cx="208" cy="150" r="1.2"/>
+          </g>
+          <path d="M70 190 q25 -26 50 0 q20 -18 44 0 q22 -22 56 0 V200 H70 Z" fill="#7cc49a" opacity=".85"/>
+          <rect x="143" y="62" width="4" height="138" fill="#fff"/><rect x="62" y="129" width="166" height="4" fill="#fff"/>
+        </g>
+
+        <!-- wall clock -->
+        <g transform="translate(372 92)">
+          <circle r="30" fill="#fff" stroke="#2b2f36" stroke-width="4"/>
+          <g stroke="#2b2f36" stroke-width="2">
+            <line y1="-24" y2="-20"/><line x1="24" x2="20"/><line y1="24" y2="20"/><line x1="-24" x2="-20"/>
+          </g>
+          <line id="clock-h" y2="-13" stroke="#2b2f36" stroke-width="4" stroke-linecap="round"/>
+          <line id="clock-m" y2="-20" stroke="#2b2f36" stroke-width="2.5" stroke-linecap="round"/>
+          <circle r="3" fill="#e8574a"/>
+        </g>
+
+        <!-- cork board with sticky notes (live limits) -->
+        <g>
+          <rect x="452" y="34" width="290" height="104" rx="6" fill="var(--cork)"/>
+          <rect x="452" y="34" width="290" height="104" rx="6" fill="none" stroke="#7a5532" stroke-width="5"/>
+          <g transform="translate(468 46) rotate(-3)"><rect width="80" height="72" fill="var(--note-1)"/><circle cx="40" cy="5" r="4" fill="#e8574a"/>
+            <text x="40" y="28" text-anchor="middle" font-size="11" fill="#5a4a1a">TRADES</text>
+            <text id="note-trades" x="40" y="52" text-anchor="middle" font-size="18" font-weight="700" fill="#3b2f10">–</text></g>
+          <g transform="translate(560 44) rotate(2)"><rect width="80" height="72" fill="var(--note-2)"/><circle cx="40" cy="5" r="4" fill="#4f6bd8"/>
+            <text x="40" y="28" text-anchor="middle" font-size="11" fill="#6a2b40">EXPOSURE</text>
+            <text id="note-exposure" x="40" y="52" text-anchor="middle" font-size="16" font-weight="700" fill="#4a1a2b">–</text></g>
+          <g transform="translate(652 47) rotate(-2)"><rect width="80" height="72" fill="var(--note-3)"/><circle cx="40" cy="5" r="4" fill="#3d9a5b"/>
+            <text x="40" y="28" text-anchor="middle" font-size="11" fill="#1f5a33">NEXT RUN</text>
+            <text id="note-next" x="40" y="52" text-anchor="middle" font-size="16" font-weight="700" fill="#123a20">–</text></g>
+        </g>
+
+        <!-- plant -->
+        <g transform="translate(78 318)">
+          <path d="M30 0 C 0 -40, -10 -60, 8 -80 C 14 -50, 28 -40, 30 0 Z" fill="var(--plant)"/>
+          <path d="M34 0 C 60 -36, 70 -64, 56 -86 C 46 -56, 34 -40, 34 0 Z" fill="var(--plant)" opacity=".85"/>
+          <path d="M32 0 C 28 -40, 34 -70, 44 -96 C 46 -60, 40 -30, 32 0 Z" fill="#2f7d48"/>
+          <path d="M6 0 H58 L52 82 H12 Z" fill="var(--pot)"/><rect x="2" y="-4" width="60" height="12" rx="3" fill="#b45d39"/>
+        </g>
+
+        <!-- chair -->
+        <g fill="var(--chair)">
+          <rect x="232" y="236" width="22" height="118" rx="10"/>
+          <rect x="236" y="334" width="118" height="16" rx="8"/>
+          <rect x="288" y="350" width="10" height="48" />
+          <rect x="250" y="396" width="86" height="8" rx="4"/>
+          <circle cx="254" cy="410" r="7"/><circle cx="332" cy="410" r="7"/>
+        </g>
+
+        <!-- desk -->
+        <rect x="356" y="326" width="420" height="16" rx="3" fill="var(--desk-top)"/>
+        <rect x="356" y="342" width="420" height="12" fill="var(--desk)"/>
+        <rect x="372" y="354" width="14" height="74" fill="var(--desk-leg)"/>
+        <rect x="746" y="354" width="14" height="74" fill="var(--desk-leg)"/>
+        <rect x="600" y="354" width="150" height="56" rx="4" fill="var(--desk)"/>
+        <rect x="660" y="376" width="30" height="5" rx="2" fill="var(--desk-leg)"/>
+
+        <!-- desk lamp -->
+        <g>
+          <path d="M700 168 L770 168 L800 330 L670 330 Z" fill="url(#lamp-light)" id="lamp-glow"/>
+          <rect x="738" y="318" width="40" height="8" rx="3" fill="#3b3f47"/>
+          <path d="M756 318 L742 240 L722 190" fill="none" stroke="#3b3f47" stroke-width="6" stroke-linecap="round"/>
+          <path d="M700 196 L738 174 L746 196 Z" fill="var(--lamp)"/>
+        </g>
+
+        <!-- mug -->
+        <g transform="translate(712 296)">
+          <g class="steam" fill="none" stroke="var(--steam)" stroke-width="2.5" stroke-linecap="round" opacity=".8">
+            <path d="M6 -6 q-5 -7 0 -14"/><path d="M13 -6 q5 -7 0 -14"/><path d="M20 -6 q-5 -7 0 -14"/>
+          </g>
+          <rect width="28" height="30" rx="4" fill="var(--mug)"/>
+          <path d="M28 7 q10 0 10 8 q0 8 -10 8" fill="none" stroke="var(--mug)" stroke-width="4"/>
+        </g>
+
+        <!-- MONITOR (click to open the dashboard) -->
+        <g id="monitor" role="button" tabindex="0" aria-label="Open the trading dashboard">
+          <rect class="screen-glow" x="430" y="146" width="290" height="174" rx="18" fill="#9fd3ff" opacity="0" style="filter: blur(10px)"/>
+          <rect x="563" y="308" width="24" height="16" fill="#2b2f36"/>
+          <ellipse cx="575" cy="326" rx="44" ry="5" fill="#2b2f36"/>
+          <rect class="bezel" x="442" y="156" width="266" height="152" rx="10" fill="var(--bezel)"/>
+          <rect x="452" y="166" width="246" height="132" rx="4" fill="var(--screen)"/>
+          <g clip-path="url(#screen-clip)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+            <text x="462" y="184" font-size="10" fill="var(--screen-dim)">PAPER ACCOUNT</text>
+            <text id="scr-equity" x="462" y="206" font-size="20" font-weight="700" fill="var(--screen-ink)">$–</text>
+            <text id="scr-delta" x="688" y="206" font-size="11" text-anchor="end" fill="var(--screen-ink)"></text>
+            <line x1="462" y1="262" x2="688" y2="262" stroke="var(--screen-dim)" stroke-width="1" opacity=".5"/>
+            <path id="scr-spark" d="" fill="none" stroke="#5ec8ff" stroke-width="2" stroke-linejoin="round"/>
+            <text id="scr-line" x="462" y="282" font-size="10" fill="var(--screen-ink)"></text>
+            <rect class="cursor" id="scr-cursor" x="462" y="285" width="6" height="2" fill="var(--screen-ink)"/>
+            <g id="scr-halt" hidden>
+              <rect x="452" y="166" width="246" height="132" fill="#2a0d10" opacity=".88"/>
+              <text x="575" y="236" text-anchor="middle" font-size="22" font-weight="700" fill="#ff8a8a">HALTED</text>
+              <text x="575" y="256" text-anchor="middle" font-size="10" fill="#ffb8b8">kill switch on</text>
+            </g>
+          </g>
+          <g class="open-hint">
+            <rect x="522" y="128" width="106" height="22" rx="11" fill="#191919" opacity=".85"/>
+            <text x="575" y="143" text-anchor="middle" font-size="11" fill="#fff">Click to open ↗</text>
+          </g>
+        </g>
+
+        <!-- keyboard & mouse -->
+        <rect x="414" y="318" width="128" height="9" rx="3" fill="#d9dde3"/>
+        <rect x="418" y="320" width="120" height="3" rx="1" fill="#b9bec7"/>
+        <ellipse cx="628" cy="323" rx="11" ry="6" fill="#d9dde3"/>
+
+        <!-- THE TRADER -->
+        <g id="trader">
+          <!-- legs -->
+          <path d="M296 338 L380 344 L384 400" fill="none" stroke="var(--pants)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="396" cy="404" rx="20" ry="8" fill="#22262c"/>
+          <!-- torso (hoodie) -->
+          <path d="M270 340 C 262 300, 270 262, 300 252 L 338 252 C 356 262, 360 300, 352 340 Z" fill="var(--hoodie)"/>
+          <path d="M300 252 C 296 236, 342 236, 338 252" fill="var(--hoodie-2)"/>
+          <!-- back arm -->
+          <g class="hand-r">
+            <path d="M330 268 C 352 288, 372 304, 418 312" fill="none" stroke="var(--hoodie-2)" stroke-width="15" stroke-linecap="round"/>
+            <circle cx="424" cy="313" r="7.5" fill="var(--skin)"/>
+          </g>
+          <!-- head -->
+          <g class="head">
+            <rect x="309" y="236" width="18" height="16" rx="6" fill="var(--skin)"/>
+            <circle cx="318" cy="210" r="33" fill="var(--skin)"/>
+            <path d="M350 214 q8 4 1 10" fill="var(--skin)" stroke="#d9a47c" stroke-width="1.5"/>
+            <path d="M286 210 C 282 176, 316 164, 340 176 C 352 182, 354 192, 352 196 C 336 186, 312 190, 300 206 C 296 214, 292 222, 288 226 Z" fill="var(--hair)"/>
+            <!-- headset -->
+            <path d="M292 200 C 290 160, 346 156, 348 192" fill="none" stroke="#2b2f36" stroke-width="5" stroke-linecap="round"/>
+            <rect x="282" y="196" width="18" height="26" rx="8" fill="#2b2f36"/>
+            <path d="M292 220 C 300 238, 318 240, 336 232" fill="none" stroke="#2b2f36" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="338" cy="231" r="3" fill="#e8574a"/>
+            <!-- face (mood) -->
+            <g id="face-awake">
+              <ellipse class="eye" cx="338" cy="206" rx="3.2" ry="4.4" fill="#1d1d1f"/>
+              <path id="brow" d="M332 196 q6 -3 12 0" fill="none" stroke="var(--hair)" stroke-width="2.5" stroke-linecap="round"/>
+              <path id="mouth" d="M334 224 q6 4 12 0" fill="none" stroke="#7a3b2a" stroke-width="2.5" stroke-linecap="round"/>
+              <ellipse cx="330" cy="218" rx="5" ry="3" fill="#f2a18a" opacity=".55"/>
+            </g>
+            <g id="face-asleep" hidden>
+              <path d="M333 207 q5 3 10 0" fill="none" stroke="#1d1d1f" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M336 224 q5 2 9 0" fill="none" stroke="#7a3b2a" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+            <path id="sweat" class="sweat" d="M302 186 q-5 8 0 11 q5 -3 0 -11 Z" fill="#7fc8ff" hidden/>
+          </g>
+          <!-- front arm -->
+          <g class="hand-l">
+            <path d="M306 272 C 330 296, 356 312, 398 318" fill="none" stroke="var(--hoodie)" stroke-width="16" stroke-linecap="round"/>
+            <circle cx="404" cy="318" r="8" fill="var(--skin)"/>
+          </g>
+          <g class="zz" id="zz" hidden font-weight="800" fill="#8fa8ff" stroke="var(--wall)" stroke-width="3" paint-order="stroke">
+            <text x="352" y="180" font-size="14">z</text><text x="360" y="168" font-size="17">z</text><text x="370" y="154" font-size="20">Z</text>
+          </g>
+        </g>
+      </svg>
+      <div class="bubble" id="bubble" hidden></div>
+    </div>
+    <div class="scene-caption">
+      <span><b id="cap-equity">–</b> equity</span>
+      <span id="cap-pnl"></span>
+      <span id="cap-mood"></span>
+      <span class="hint">Click the computer (or press <kbd>Enter</kbd> on it) to open the dashboard</span>
+    </div>
+  </main>
+
+  <div id="dash" class="dash" hidden role="dialog" aria-modal="true" aria-label="Trading dashboard">
   <header>
+    <button id="back">← Back to desk</button>
     <h1>Paper trading</h1>
     <span class="badge">Paper only · no real orders</span>
     <span id="kill-chip"></span>
@@ -175,6 +457,7 @@ svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; str
     <div class="scroll" id="trades"></div>
   </div>
 
+  </div><!-- /dash -->
   <div class="tooltip card" id="toast"></div>
 </div>
 
@@ -236,7 +519,8 @@ function render() {
   $("kill").textContent = L.kill_switch ? "Resume trading" : "Halt trading";
   $("kill").className = L.kill_switch ? "" : "danger";
 
-  const rules = [`Max ${usd(L.max_trade_usd, 0)} per trade`, `${usd(L.max_market_exposure_usd, 0)} per market`];
+  const rules = [`Max ${usd(L.max_trade_usd, 0)} per trade`, `${usd(L.max_market_exposure_usd, 0)} per market`,
+                 `${usd(L.max_event_exposure_usd, 0)} per event`];
   if (L.stop_loss_pct != null) rules.push(`stop-loss at −${L.stop_loss_pct * 100}%`);
   if (L.take_profit_price != null) rules.push(`take-profit at ${L.take_profit_price}`);
   $("rules").textContent = rules.join(" · ");
@@ -246,8 +530,8 @@ function render() {
     meter("Realized loss today", L.realized_loss_today, L.max_daily_loss_usd, (v) => usd(v), "New buys stop when this reaches the cap."),
   ].join("");
 
-  drawDeployed();
-  drawMarkets();
+  if (!$("dash").hidden) { drawDeployed(); drawMarkets(); }   // charts need a visible width
+  renderScene();
   renderPositions();
   renderDecisions();
   renderTrades();
@@ -481,12 +765,138 @@ $("kill").addEventListener("click", async () => {
   load();
 });
 $("refresh").addEventListener("click", load);
-$("theme").addEventListener("click", () => {
+function toggleTheme() {
   const root = document.documentElement;
   const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   root.dataset.theme = dark ? "light" : "dark";
   if (data) render();
-});
+}
+$("theme").addEventListener("click", toggleTheme);
+$("theme-desk").addEventListener("click", toggleTheme);
+
+/* ---------- the desk scene ---------- */
+const ago = (ts) => {
+  const m = Math.round((Date.now() / 1000 - ts) / 60);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+const cents = (p) => p == null ? "?" : p < 0.1 ? (p * 100).toFixed(1) + "¢" : "$" + p.toFixed(2);
+
+function bubbleText(d) {
+  const q = d.question ? `“${short(d.question, 60)}”` : "";
+  switch (d.status) {
+    case "filled":  return `Bought ${d.outcome || ""} on ${q} at ${cents(d.fill.price)}.`;
+    case "sold":    return `Sold ${d.fill.shares.toFixed(0)} shares of ${q} (${(d.exit_reason || "").replace(/_/g, " ")}).`;
+    case "settled": return `${q} resolved: ${d.pnl >= 0 ? "won" : "lost"} ${usd(Math.abs(d.pnl))}.`;
+    case "refused": return `The guard said no: ${d.reason}.`;
+    case "skipped": return `Passed on this one: ${short(d.reason || "", 90)}.`;
+    case "error":   return `Hit a snag (${d.stage}). Retrying.`;
+    case "gave_up": return `Gave up for now: ${short(d.reason || "", 80)}.`;
+    case "kill_switch": return d.on ? "Trading halted. Taking a nap." : "Back at it!";
+    default: return "Watching the markets…";
+  }
+}
+
+function nextRun(sched, now = new Date()) {
+  if (!sched || !sched.installed || !sched.hours.length) return "off";
+  const h = now.getHours() + now.getMinutes() / 60;
+  const next = sched.hours.find(x => x > h);
+  const hr = next ?? sched.hours[0];
+  const label = `${hr % 12 || 12} ${hr < 12 ? "AM" : "PM"}`;
+  return next == null ? "tmrw " + label : label;
+}
+
+function tickRoom() {
+  const now = new Date(), h = now.getHours(), m = now.getMinutes();
+  $("clock-h").setAttribute("transform", `rotate(${(h % 12) * 30 + m / 2})`);
+  $("clock-m").setAttribute("transform", `rotate(${m * 6})`);
+  const night = h < 6 || h >= 20, dusk = !night && (h < 8 || h >= 17);
+  $("sky").setAttribute("fill", night ? "url(#sky-night)" : dusk ? "url(#sky-dusk)" : "url(#sky-day)");
+  $("sun").toggleAttribute("hidden", night);
+  $("sun").setAttribute("cy", dusk ? 150 : 100);
+  $("moon").toggleAttribute("hidden", !night);
+  $("stars").toggleAttribute("hidden", !night);
+  $("lamp-glow").setAttribute("opacity", night || dusk ? 1 : 0.35);
+  if (data) $("note-next").textContent = nextRun(data.schedule, now);
+}
+
+function renderScene() {
+  const s = data.summary, L = data.limits;
+  const pnl = s.equity == null ? null : s.equity - data.starting_cash;
+  const pct = pnl == null ? 0 : pnl / data.starting_cash * 100;
+  const asleep = L.kill_switch;
+
+  $("desk").classList.toggle("asleep", asleep);
+  $("face-awake").toggleAttribute("hidden", asleep);
+  $("face-asleep").toggleAttribute("hidden", !asleep);
+  $("zz").toggleAttribute("hidden", !asleep);
+  $("scr-halt").toggleAttribute("hidden", !asleep);
+
+  const mood = pct >= 0.5 ? "happy" : pct <= -0.5 ? "worried" : "steady";
+  $("mouth").setAttribute("d", {happy: "M333 222 q7 8 14 0", worried: "M334 228 q6 -5 12 0", steady: "M334 224 q6 3 12 0"}[mood]);
+  $("brow").setAttribute("d", {happy: "M332 194 q6 -5 12 0", worried: "M332 192 q6 4 12 2", steady: "M332 196 q6 -3 12 0"}[mood]);
+  $("sweat").toggleAttribute("hidden", asleep || mood !== "worried");
+  $("cap-mood").textContent = asleep ? "😴 asleep: kill switch on" :
+    {happy: "😄 having a good day", worried: "😰 sweating it", steady: "🙂 steady"}[mood];
+
+  // monitor
+  $("scr-equity").textContent = usd(s.equity);
+  $("scr-delta").textContent = pnl == null ? "" : `${pnl >= 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(2)}%`;
+  $("scr-delta").setAttribute("fill", pnl == null || Math.abs(pnl) < 0.005 ? "var(--screen-ink)" : pnl > 0 ? "#6ee78a" : "#ff8a8a");
+  const pts = data.deployed_series;
+  if (pts.length) {
+    const t0 = pts[0].ts, t1 = Math.max(data.now, pts[pts.length - 1].ts + 1);
+    const vmax = Math.max(L.max_open_exposure_usd, ...pts.map(p => p.deployed)) || 1;
+    const X = (t) => 462 + (t - t0) / (t1 - t0) * 226, Y = (v) => 258 - v / vmax * 44;
+    let d = `M462,${Y(0)}`;
+    pts.forEach(p => { d += ` H${X(p.ts).toFixed(1)} V${Y(p.deployed).toFixed(1)}`; });
+    $("scr-spark").setAttribute("d", d + ` H688`);
+  }
+  const last = data.decisions[0];
+  const line = last ? `${(STATUS[last.status] || [, , last.status])[2].toUpperCase()} ${last.question ? "· " + short(last.question, 26) : ""}` : "waiting for first run";
+  $("scr-line").textContent = "> " + line;
+  $("scr-cursor").setAttribute("x", Math.min(682, 462 + ($("scr-line").getComputedTextLength?.() || 0) + 4));
+
+  // sticky notes
+  $("note-trades").textContent = `${L.trades_today}/${L.max_trades_per_day}`;
+  $("note-exposure").textContent = `$${Math.round(L.exposure)}/$${Math.round(L.max_open_exposure_usd)}`;
+  $("note-next").textContent = nextRun(data.schedule);
+
+  // speech bubble: the latest decision, in his words
+  const b = $("bubble");
+  if (last) {
+    b.hidden = false;
+    b.textContent = bubbleText(last);                       // untrusted text: textContent only
+    const small = document.createElement("small");
+    small.textContent = ago(last.ts) + (last.topic ? ` · topic: ${last.topic}` : "");
+    b.appendChild(small);
+    b.style.left = (300 / 800 * 100) + "%";
+    b.style.top = (166 / 500 * 100) + "%";
+  } else b.hidden = true;
+
+  $("cap-equity").textContent = usd(s.equity);
+  $("cap-pnl").innerHTML = pnl == null ? "" : `<span class="${cls(pnl)}">${arrow(pnl)}${signed(pnl)}</span> since start`;
+}
+
+/* ---------- open / close the dashboard ---------- */
+function openDash() {
+  const dash = $("dash"), r = $("monitor").getBoundingClientRect();
+  dash.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
+  dash.hidden = false;
+  dash.classList.remove("opening"); void dash.offsetWidth; dash.classList.add("opening");
+  document.body.style.overflow = "hidden";
+  if (data) render();
+  $("back").focus();
+}
+function closeDash() {
+  $("dash").hidden = true;
+  document.body.style.overflow = "";
+  $("monitor").focus();
+}
+$("monitor").addEventListener("click", openDash);
+$("monitor").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDash(); } });
+$("back").addEventListener("click", closeDash);
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("dash").hidden) closeDash(); });
+tickRoom(); setInterval(tickRoom, 30000);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
 
 load();
