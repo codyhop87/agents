@@ -10,7 +10,7 @@
   --page: #070b1a; --surface-1: #0f1630; --surface-2: #141d3d;
   --text-primary: #e6ebff; --text-secondary: #8e9ac6;
   --grid: #1d2748; --axis: #34406a; --border: rgba(110,150,255,0.22);
-  --series-1: #338ced; --series-1-track: #0e3d7e;
+  --series-1: #338ced; --series-1-track: #1c2748;
   --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
   --up-text: #53c556; --down-text: #f07a7b;
   --wash: rgba(120,160,255,0.06);
@@ -145,7 +145,7 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
   background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 7px 8px; cursor: pointer;
   color: var(--text-primary); font: inherit;
 }
-.crew-item:hover, .crew-item.sel { background: rgba(120,160,255,.07); border-color: var(--c); }
+.crew-item:hover { background: rgba(120,160,255,.07); border-color: var(--c); }
 .avatar { grid-row: span 2; width: 26px; height: 26px; border-radius: 4px; background: var(--c); color: #070b1a;
   display: grid; place-items: center; font-weight: 800; font-size: 12px; box-shadow: 0 0 8px var(--c); }
 .crew-name { font-size: 12px; font-weight: 800; letter-spacing: .08em; color: var(--c); display: flex; gap: 6px; align-items: center; }
@@ -170,7 +170,6 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
   transition: transform .12s, box-shadow .12s, filter .3s;
 }
 .room:hover { transform: translateY(-2px); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 80%, transparent); }
-.room.sel { box-shadow: 0 0 0 2px #fff, 0 0 26px var(--c); }
 .room canvas { display: block; width: 100%; aspect-ratio: 96 / 60; image-rendering: pixelated; }
 .room-head {
   display: flex; align-items: center; gap: 8px; padding: 4px 7px; white-space: nowrap; overflow: hidden;
@@ -187,25 +186,41 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
   background: repeating-linear-gradient(90deg, #5b8cff 0 6px, transparent 6px 10px); height: 2px; left: 0; right: 0; }
 .map::before { top: 33.3%; } .map::after { top: 66.6%; }
 
-/* room popup */
-.popup {
-  --c: #5b8cff; position: absolute; z-index: 5; width: 300px; padding: 12px; border: 2px solid var(--c); border-radius: 6px;
-  background: linear-gradient(180deg, #121c3e, #0a1126); box-shadow: 0 0 24px color-mix(in srgb, var(--c) 45%, transparent), 0 12px 30px rgba(0,0,0,.6);
-}
-.popup-head { display: flex; align-items: center; gap: 9px; }
-.popup-head .avatar { grid-row: auto; }
-.popup-head h3 { margin: 0; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
-.popup-head .lv { font-size: 10px; border: 1px solid var(--c); color: var(--c); border-radius: 3px; padding: 1px 5px; }
-.popup-head .x { margin-left: auto; background: none; border: 0; color: var(--text-secondary); cursor: pointer; font: 700 14px var(--mono); }
-.popup .sub2 { font-size: 11px; color: var(--text-secondary); margin: 2px 0 10px 35px; }
-.popup .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
-.popup .box { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; background: rgba(5,8,26,.55); }
-.popup .box small { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--text-secondary); text-transform: uppercase; }
-.popup .box b { font-size: 13px; font-variant-numeric: tabular-nums; }
-.popup .box b.ok { color: #4dff88; } .popup .box b.bad { color: #ff8a9c; } .popup .box b.warn { color: #ffd23f; }
-.popup .info { font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; margin: 4px 0 8px; }
-.popup .actions { display: flex; gap: 6px; }
-.popup .actions .btn { flex: 1; }
+/* inside a room, and the page for one thing in it */
+[hidden] { display: none !important; }
+.room-page, .thing-page { --c: #5b8cff; max-width: 1300px; margin: 0 auto; font-family: var(--mono); display: grid; gap: 12px; }
+.page-head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; border-color: var(--c); }
+.page-head h2 { font: 800 16px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c); margin: 0; outline: none; }
+.page-head .sub { margin: 2px 0 0; font-size: 12px; }
+.page-head .doing { margin: 0 0 0 auto; font-size: 12px; color: var(--text-primary); max-width: 46ch; }
+.scene-box { position: relative; width: min(100%, max(320px, calc((100vh - 220px) * 16 / 9))); margin: 0 auto; border: 3px solid var(--c); border-radius: 6px; overflow: hidden;
+  box-shadow: 0 0 24px color-mix(in srgb, var(--c) 45%, transparent); line-height: 0; }
+.scene-box canvas { display: block; width: 100%; aspect-ratio: 240 / 135; image-rendering: pixelated; }
+.halted .scene-box canvas { filter: saturate(.4) brightness(.75); }
+.spot { position: absolute; padding: 0; background: none; border: 1px dashed color-mix(in srgb, var(--c) 45%, transparent); border-radius: 4px; cursor: pointer; line-height: 1.2; }
+.spot span { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -35%); white-space: nowrap; pointer-events: none;
+  font: 700 11px var(--mono); color: #fff; background: rgba(5,8,26,.88); border: 1px solid var(--c); border-radius: 3px; padding: 2px 6px; }
+.spot.desk span { transform: translate(-50%, -100%); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.spot.person { border-color: transparent; } .spot.person span { transform: translate(-50%, 0); color: var(--c); }
+.spot:hover, .spot:focus-visible { background: color-mix(in srgb, var(--c) 16%, transparent); border: 2px solid #fff; outline: none; box-shadow: 0 0 16px var(--c); z-index: 2; }
+.spot:hover span, .spot:focus-visible span { background: var(--c); color: #070b1a; max-width: none; }
+.spot-list { display: none; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 760px) { .spot span { display: none; } .spot-list { display: flex; } .page-head .doing { margin-left: 0; } }
+.switcher { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 8px; }
+.switcher .btn { border-color: var(--c); color: var(--c); background: none; letter-spacing: .04em; text-transform: none; }
+.switcher .btn[aria-current] { background: var(--c); color: #070b1a; }
+.thing-body { padding: 20px; border-color: var(--c); min-height: 240px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.thing-body h4 { font: 700 12px var(--mono); color: var(--text-secondary); margin: 20px 0 6px; }
+.thing-body .hero { font-family: var(--mono); font-weight: 700; } .thing-body .delta { margin-bottom: 16px; }
+.q-big { font-size: 20px; line-height: 1.3; margin: 0 0 14px; } .lead { font-size: 14px; line-height: 1.5; margin: 0 0 14px; max-width: 75ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 18px; }
+.box { border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; background: rgba(5,8,26,.55); }
+.box small { display: block; font-size: 12px; color: var(--text-secondary); } .box b { font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.box b.ok { color: #4dff88; } .box b.bad { color: #ff8a9c; } .box b.up { color: var(--up-text); } .box b.down { color: var(--down-text); }
+.reason { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 system-ui, -apple-system, sans-serif; color: #c9d2f2; background: rgba(5,8,26,.55); border: 1px solid var(--border); border-radius: 4px; padding: 12px 14px; margin: 0; max-width: 90ch; }
+.sell-row { display: flex; align-items: center; gap: 8px; margin: 14px 0; } .btn:disabled { opacity: .5; cursor: default; }
+.scroll-x { overflow-x: auto; } .track-row { padding: 12px 0; border-top: 1px solid var(--grid); } .track-row:first-child { border-top: 0; padding-top: 0; } .track-row h3 { font-size: 14px; margin: 0; }
+.msgs.full { max-height: none; padding: 0; }
 
 /* comms */
 .comms { grid-area: comms; align-self: start; }
@@ -275,7 +290,6 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
 
     <section class="panel map-wrap" aria-label="Station map. Each room is one part of the trading agent.">
       <div class="map" id="map"></div>
-      <div class="popup" id="popup" hidden role="dialog" aria-modal="false" aria-labelledby="pop-name"></div>
     </section>
 
     <aside class="panel comms" aria-label="Comms: the agent's latest decisions">
@@ -296,8 +310,28 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
       Every two hours <b>Dispatch</b> starts a run: <b>Scout</b> searches Polymarket for the current topic,
       <b>Oracle</b> (the LLM) estimates a probability, <b>Warden</b> enforces your limits, and <b>Broker</b> fills the paper order.
       <b>Sentry</b> applies stop-loss and take-profit, <b>Clerk</b> settles resolved markets and keeps the logs, and
-      <b>Keeper</b> holds the cash. Click a room for details, or the Command Deck for the full dashboard. Nothing here trades real money.
+      <b>Keeper</b> holds the cash. Click a room to step inside, then click anything in it to see just that. Press Escape to step back out. Nothing here trades real money.
     </p>
+  </main>
+
+  <main class="room-page" id="room-page" hidden>
+    <section class="panel page-head">
+      <button class="btn" id="rp-back">← Back to station</button>
+      <span class="avatar" id="rp-avatar" aria-hidden="true"></span>
+      <div><h2 id="rp-name" tabindex="-1"></h2><p class="sub" id="rp-role"></p></div>
+      <p class="doing" id="rp-line"></p>
+    </section>
+    <div class="scene-box"><canvas id="scene" width="240" height="135" aria-hidden="true"></canvas><div id="spots"></div></div>
+    <div class="spot-list" id="spot-list"></div>
+    <nav class="panel switcher" id="switcher" aria-label="Other rooms"></nav>
+  </main>
+
+  <main class="thing-page" id="thing-page" hidden>
+    <section class="panel page-head">
+      <button class="btn" id="tp-back"></button>
+      <div><h2 id="tp-title" tabindex="-1"></h2><p class="sub" id="tp-sub"></p></div>
+    </section>
+    <section class="panel thing-body" id="tp-body"></section>
   </main>
 
   <div id="dash" class="dash" hidden role="dialog" aria-modal="true" aria-label="Trading dashboard">
@@ -430,17 +464,20 @@ function render() {
   if (L.stop_loss_pct != null) rules.push(`stop-loss at −${L.stop_loss_pct * 100}%`);
   if (L.take_profit_price != null) rules.push(`take-profit at ${L.take_profit_price}`);
   $("rules").textContent = rules.join(" · ");
-  $("meters").innerHTML = [
+  $("meters").innerHTML = metersHTML();
+
+  if (!$("dash").hidden) { drawDeployed(); drawMarkets(); renderPositions(); renderDecisions(); renderTrades(); }
+  renderStation();
+  showPage();
+}
+
+function metersHTML() {
+  const L = data.limits;
+  return [
     meter("Trades today", L.trades_today, L.max_trades_per_day, (v) => String(v), "Sells don't count. Resets at midnight."),
     meter("Open exposure", L.exposure, L.max_open_exposure_usd, (v) => usd(v), "Frees up when positions are sold or settle."),
     meter("Realized loss today", L.realized_loss_today, L.max_daily_loss_usd, (v) => usd(v), "New buys stop when this reaches the cap."),
   ].join("");
-
-  if (!$("dash").hidden) { drawDeployed(); drawMarkets(); }   // charts need a visible width
-  renderStation();
-  renderPositions();
-  renderDecisions();
-  renderTrades();
 }
 
 function meter(name, v, max, fmt, note) {
@@ -478,13 +515,12 @@ function niceMax(v) {
   return { max: Math.ceil(v / step) * step, step };
 }
 
-function drawDeployed() {
-  const wrap = $("deployed-chart");
+function drawDeployed(wrap = $("deployed-chart"), H = 240) {
   wrap.innerHTML = "";
   const pts = data.deployed_series;
   if (!pts.length) { wrap.innerHTML = `<div class="empty">No trades yet</div>`; return; }
   const cap = data.limits.max_open_exposure_usd;
-  const W = wrap.clientWidth || 500, H = 240, m = {l: 44, r: 16, t: 16, b: 28};
+  const W = wrap.clientWidth || 500, m = {l: 44, r: 16, t: 16, b: 28};
   const t0 = pts[0].ts - 60, t1 = Math.max(data.now, pts[pts.length - 1].ts + 60);
   const {max, step} = niceMax(Math.max(cap, ...pts.map(p => p.deployed)) * 1.08);
   const x = (t) => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
@@ -535,8 +571,7 @@ function drawDeployed() {
   hit.addEventListener("mouseleave", () => { tip.hide(); cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
 }
 
-function drawMarkets() {
-  const wrap = $("market-chart");
+function drawMarkets(wrap = $("market-chart")) {
   wrap.innerHTML = "";
   const rows = data.per_market;
   if (!rows.length) { wrap.innerHTML = `<div class="empty">No open positions</div>`; return; }
@@ -576,10 +611,10 @@ function drawMarkets() {
 }
 
 /* ---------- tables ---------- */
-function renderPositions() {
+function renderPositions(box = $("positions")) {
   const rows = data.positions;
-  if (!rows.length) { $("positions").innerHTML = `<div class="empty">No open positions</div>`; return; }
-  $("positions").innerHTML = `<table><thead><tr><th>Market</th><th>Outcome</th><th class="num">Shares</th>
+  if (!rows.length) { box.innerHTML = `<div class="empty">No open positions</div>`; return; }
+  box.innerHTML = `<div class="scroll-x"><table><thead><tr><th>Market</th><th>Outcome</th><th class="num">Shares</th>
     <th class="num">Avg price</th><th class="num">Now</th><th class="num">Cost</th><th class="num">Value</th>
     <th class="num">P&amp;L</th><th>Ends</th><th class="num">Sell</th></tr></thead><tbody>${rows.map(p => `
     <tr><td class="q">${esc(p.question || p.token.slice(0, 16) + "…")}</td><td>${esc(p.outcome ?? "?")}</td>
@@ -589,8 +624,8 @@ function renderPositions() {
     <td class="muted">${p.end ? new Date(p.end).toLocaleDateString() : "?"}${p.closed ? " (closed)" : ""}</td>
     <td class="num"><div class="sell">${[0.25, 0.5, 1].map(f =>
       `<button data-token="${esc(p.token)}" data-frac="${f}" ${p.closed || p.price == null ? "disabled" : ""}>${f === 1 ? "All" : f * 100 + "%"}</button>`).join("")}</div></td></tr>`).join("")}
-    </tbody></table>`;
-  $("positions").querySelectorAll("button[data-token]").forEach(b => b.addEventListener("click", () => sell(b.dataset.token, +b.dataset.frac)));
+    </tbody></table></div>`;
+  box.querySelectorAll("button[data-token]").forEach(b => b.addEventListener("click", () => sell(b.dataset.token, +b.dataset.frac)));
 }
 
 function decisionSummary(d) {
@@ -607,30 +642,32 @@ function decisionSummary(d) {
   return (q ? q + "<br>" : "") + `<span class="muted">${bits.join(" · ")}</span>`;
 }
 
-function renderDecisions() {
+const openRows = new Set();          // LLM outputs the reader has expanded, kept across refreshes
+function renderDecisions(bar = $("filters"), box = $("decisions")) {
   const counts = {};
   data.decisions.forEach(d => counts[d.status] = (counts[d.status] || 0) + 1);
-  $("filters").innerHTML = [["all", `All ${data.decisions.length}`], ...Object.keys(counts).map(k => [k, `${(STATUS[k] || [, , k])[2]} ${counts[k]}`])]
+  bar.innerHTML = [["all", `All ${data.decisions.length}`], ...Object.keys(counts).map(k => [k, `${(STATUS[k] || [, , k])[2]} ${counts[k]}`])]
     .map(([k, label]) => `<button data-f="${esc(k)}" aria-pressed="${filter === k}">${esc(label)}</button>`).join("");
-  $("filters").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; renderDecisions(); }));
+  bar.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; renderDecisions(bar, box); bar.querySelector("[aria-pressed=true]").focus(); }));
 
   const rows = data.decisions.filter(d => filter === "all" || d.status === filter);
-  if (!rows.length) { $("decisions").innerHTML = `<div class="empty">No decisions yet</div>`; return; }
-  $("decisions").innerHTML = `<table><thead><tr><th>Time</th><th>Status</th><th>Detail</th><th></th></tr></thead><tbody>${rows.map((d, i) => `
+  if (!rows.length) { box.innerHTML = `<div class="empty">No decisions yet</div>`; return; }
+  box.innerHTML = `<table><thead><tr><th>Time</th><th>Status</th><th>Detail</th><th></th></tr></thead><tbody>${rows.map((d, i) => `
     <tr><td class="muted" style="white-space:nowrap">${d.ts ? when(d.ts) : ""}</td><td>${chip(d.status)}</td><td>${decisionSummary(d)}</td>
     <td>${d.llm_output ? `<button class="link" data-i="${i}">LLM output</button>` : ""}</td></tr>
-    <tr class="detail" id="llm-${i}" hidden><td colspan="4"></td></tr>`).join("")}</tbody></table>`;
-  $("decisions").querySelectorAll("button[data-i]").forEach(b => b.addEventListener("click", () => {
-    const row = $("llm-" + b.dataset.i);
-    row.firstElementChild.textContent = rows[+b.dataset.i].llm_output;   // untrusted text: never innerHTML
-    row.hidden = !row.hidden;
-  }));
+    <tr class="detail" data-d="${i}" hidden><td colspan="4"></td></tr>`).join("")}</tbody></table>`;
+  box.querySelectorAll("button[data-i]").forEach(b => {
+    const d = rows[+b.dataset.i], row = box.querySelector(`tr[data-d="${b.dataset.i}"]`);
+    row.firstElementChild.textContent = d.llm_output;        // untrusted text: never innerHTML
+    const sync = () => { row.hidden = !openRows.has(d.ts); b.setAttribute("aria-expanded", String(!row.hidden)); };
+    b.addEventListener("click", () => { openRows.has(d.ts) ? openRows.delete(d.ts) : openRows.add(d.ts); sync(); });
+    sync();
+  });
 }
 
-function renderTrades() {
-  const rows = data.trades;
-  if (!rows.length) { $("trades").innerHTML = `<div class="empty">No trades yet</div>`; return; }
-  $("trades").innerHTML = `<table><thead><tr><th>Time</th><th>Type</th><th>Market</th><th class="num">Shares</th>
+function renderTrades(box = $("trades"), rows = data.trades, empty = "No trades yet") {
+  if (!rows.length) { box.innerHTML = `<div class="empty">${esc(empty)}</div>`; return; }
+  box.innerHTML = `<div class="scroll-x"><table><thead><tr><th>Time</th><th>Type</th><th>Market</th><th class="num">Shares</th>
     <th class="num">Price</th><th class="num">Cash flow</th><th class="num">Realized P&amp;L</th></tr></thead><tbody>${rows.map(r => {
       const flow = r.side === "BUY" ? -r.usd : r.side === "SELL" ? r.proceeds : r.payout;
       const px = r.side === "SETTLE" ? r.payout_per_share : r.price;
@@ -638,7 +675,7 @@ function renderTrades() {
       <td class="q">${esc(r.question ? short(r.question, 70) : r.token.slice(0, 16) + "…")}${r.outcome ? ` <span class="muted">[${esc(r.outcome)}]</span>` : ""}</td>
       <td class="num">${r.shares.toFixed(1)}</td><td class="num">${price(px)}</td>
       <td class="num">${signed(flow)}</td><td class="num">${r.pnl == null ? "" : `<span class="${cls(r.pnl)}">${signed(r.pnl)}</span>`}</td></tr>`;
-    }).join("")}</tbody></table>`;
+    }).join("")}</tbody></table></div>`;
 }
 
 /* ---------- actions ---------- */
@@ -792,14 +829,14 @@ function stationState() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const t0 = today.getTime() / 1000;
   const first = (f) => D.find(f);
-  const exitsAt = (p) => L.stop_loss_pct == null || !p.cost ? null : p.pnl / p.cost / -L.stop_loss_pct;   // 1 = stop hit
+  const exitsAt = (p) => L.stop_loss_pct == null || p.pnl == null || !p.cost ? null : p.pnl / p.cost / -L.stop_loss_pct;   // 1 = stop hit
   const near = data.positions.map(p => ({p, k: exitsAt(p)})).filter(x => x.k != null).sort((a, b) => b.k - a.k)[0];
   return {
     s, L, D, pnl, pct: pnl == null ? 0 : pnl / data.starting_cash * 100,
     halted: !!L.kill_switch,
     topic: first(d => d.topic)?.topic || "—",
     lastRunTs: first(d => d.topic)?.ts,
-    estimate: first(d => d.llm_price != null && d.market_price != null),
+    estimate: estimates()[0],
     refusedRecent: first(d => d.status === "refused" && Date.now() / 1000 - d.ts < 7200),
     lastFill: first(d => d.status === "filled"),
     lastExit: first(d => d.status === "sold" || d.status === "settled"),
@@ -814,7 +851,7 @@ function stationState() {
 
 /* --- the rooms --- */
 const ROOMS = [
-  {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#35d7ff", floor: ["#132c44", "#17344f"], wall: "#0c1d30", go: "sec-decisions",
+  {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#35d7ff", floor: ["#132c44", "#17344f"], wall: "#0c1d30",
    info: "Each run searches the 300 most-traded Polymarket events that resolve within 30 days, for the current topic, and shortlists 20 markets. It skips markets you already hold, markets it passed on in the last 24 hours, and long shots under 5¢ or over 95¢.",
    pill: (S) => S.topic,
    line: (S) => S.halted ? "Asleep: trading halted" : `Scanning ${S.topic} markets` + (S.lastRunTs ? ` · last run ${ago(S.lastRunTs)}` : ""),
@@ -838,17 +875,17 @@ const ROOMS = [
      }
      plant(c, 2, 44);
    }},
-  {id: "oracle", name: "Oracle Lab", crew: "Oracle", role: "LLM forecaster", color: "#ff4fd8", floor: ["#33163b", "#3c1c45"], wall: "#220e28", go: "sec-decisions",
+  {id: "oracle", name: "Oracle Lab", crew: "Oracle", role: "LLM forecaster", color: "#ff4fd8", floor: ["#33163b", "#3c1c45"], wall: "#220e28",
    info: "The language model reads the shortlisted markets and estimates the probability of one outcome. It buys only when its estimate beats the market price by at least 2 points. If it thinks an outcome is overpriced, it buys the other side instead. Estimates more than 3× the market price, or more than 25 points away, are skipped as implausible.",
-   pill: (S) => S.estimate ? `${pctf(S.estimate.llm_price)} vs ${pctf(S.estimate.market_price)}` : "idle",
-   line: (S) => S.halted ? "Asleep: trading halted" : S.estimate ? `Rated “${short(S.estimate.question, 34)}” ${pctf(S.estimate.llm_price)} vs market ${pctf(S.estimate.market_price)}` : "Waiting for the next run",
-   rows: (S) => [["Last estimate", S.estimate ? pctf(S.estimate.llm_price) : "–"], ["Market price", S.estimate ? pctf(S.estimate.market_price) : "–"],
+   pill: (S) => S.estimate ? `${pctf(S.estimate.llm_price)} vs ${pctf(marketPriceOf(S.estimate))}` : "idle",
+   line: (S) => S.halted ? "Asleep: trading halted" : S.estimate ? `Rated “${short(S.estimate.question, 34)}” ${pctf(S.estimate.llm_price)} vs market ${pctf(marketPriceOf(S.estimate))}` : "Waiting for the next run",
+   rows: (S) => [["Last estimate", S.estimate ? pctf(S.estimate.llm_price) : "–"], ["Market price", S.estimate ? pctf(marketPriceOf(S.estimate)) : "–"],
                  ["Estimates today", String(S.estimatesToday)], ["Verdict", S.estimate ? (STATUS[S.estimate.status] || [, , S.estimate.status])[2] : "–"]],
    draw(c, t, S) {
      room(c, this);
      wallScreen(c, 34, 2, 28, 11, this.color, t, "none");
      if (S.estimate) {
-       const a = Math.round(S.estimate.llm_price * 100), b = Math.round(S.estimate.market_price * 100);
+       const a = Math.round(S.estimate.llm_price * 100), b = Math.round((marketPriceOf(S.estimate) ?? 0) * 100);
        ptext(c, a + "%", 36, 4, "#ffb3f0"); ptext(c, b + "%", 36 + ptextW(a + "%") + 4, 4, "#8e6aa0");
        R(c, 36, 10, Math.min(24, a / 4), 1, "#ff4fd8"); R(c, 36, 11, Math.min(24, b / 4), 1, "#8e6aa0");
      }
@@ -863,7 +900,7 @@ const ROOMS = [
      crew(c, 13, 24, this.color, HAIR[1], S.halted ? "sleep" : "type", t);
      plant(c, 86, 44);
    }},
-  {id: "risk", name: "Risk Office", crew: "Warden", role: "Guardrails", color: "#ff9a3c", floor: ["#38230f", "#422a13"], wall: "#25170a", go: "sec-guardrails",
+  {id: "risk", name: "Risk Office", crew: "Warden", role: "Guardrails", color: "#ff9a3c", floor: ["#38230f", "#422a13"], wall: "#25170a",
    info: "Every order passes the guard: kill switch, price between 1¢ and 99¢, max per trade, trades per day, daily loss, total exposure, and caps per market and per event. Anything over a limit is refused and logged.",
    pill: (S) => `${S.L.trades_today}/${S.L.max_trades_per_day} trades`,
    line: (S) => S.halted ? "Kill switch is ON: all trading stopped" : S.refusedRecent ? `Blocked a buy: ${short(S.refusedRecent.reason, 48)}` : `All limits clear · ${S.L.trades_today}/${S.L.max_trades_per_day} trades · $${Math.round(S.L.exposure)}/$${Math.round(S.L.max_open_exposure_usd)} exposure`,
@@ -886,7 +923,7 @@ const ROOMS = [
      for (let x = 6; x < 40; x += 6) { R(c, x, 40, 2, 9, "#7a5a2a"); }
      R(c, 4, 42, 38, 2, (S.halted || S.refusedRecent) && t % 2 ? "#ff5470" : "#ffb35c");    // the gate
    }},
-  {id: "mission", name: "Mission Control", crew: "Dispatch", role: "Scheduler", color: "#2ee6c5", floor: ["#10333a", "#143c43"], wall: "#0a2226", go: "sec-decisions",
+  {id: "mission", name: "Mission Control", crew: "Dispatch", role: "Scheduler", color: "#2ee6c5", floor: ["#10333a", "#143c43"], wall: "#0a2226",
    info: "A macOS launchd job starts one paper run every 2 hours from 8 AM to 10 PM. Each run first checks exits and settlements, then looks for one new trade. Errors are retried up to 3 times and logged.",
    pill: (S) => "next " + S.next,
    line: (S) => S.halted ? "Runs paused: kill switch on" : S.lastError && Date.now() / 1000 - S.lastError.ts < 7200 ? `Snag: ${short(S.lastError.error || S.lastError.reason || "", 46)}` : `Next run ${S.next} · every 2h, 8 AM–10 PM`,
@@ -907,9 +944,11 @@ const ROOMS = [
      R(c, 76, 38, 10, 14, "#1b2238"); for (let j = 0; j < 5; j++) R(c, 78, 40 + j * 2, 1, 1, (t + j) % 3 ? "#2ee6c5" : "#0d4a42");   // server
      plant(c, 3, 44);
    }},
-  {id: "command", name: "Command Deck", crew: "Captain", role: "You", color: "#5b8cff", floor: ["#18214a", "#1d2856"], wall: "#0e1534", go: "sec-overview", command: true,
-   pill: () => "open dashboard ↗",
-   line: (S) => S.halted ? "Halted trading from the deck" : "Click the Command Deck for the full dashboard",
+  {id: "command", name: "Command Deck", crew: "Captain", role: "You", color: "#5b8cff", floor: ["#18214a", "#1d2856"], wall: "#0e1534",
+   pill: (S) => usd(S.s.equity),
+   info: "The Command Deck is yours. The big screen shows the account, the console opens the full dashboard, and the switch on the right halts all paper trading.",
+   rows: (S) => [["Equity", usd(S.s.equity)], ["Open positions", String(S.s.open_positions)], ["Trades today", `${S.L.trades_today} of ${S.L.max_trades_per_day}`], ["Next run", S.next]],
+   line: (S) => S.halted ? "Halted trading from the deck" : "Watching the whole station",
    draw(c, t, S) {
      room(c, this);
      R(c, 8, 1, 80, 13, "#05070f"); R(c, 9, 2, 78, 11, "#0a1440");
@@ -935,7 +974,7 @@ const ROOMS = [
      crew(c, 45, 27, "#5b8cff", HAIR[8], S.halted ? "sleep" : "type", t);
      plant(c, 3, 44); plant(c, 87, 44);
    }},
-  {id: "trading", name: "Trading Floor", crew: "Broker", role: "Paper fills", color: "#4dff88", floor: ["#123322", "#163c28"], wall: "#0b2214", go: "sec-positions",
+  {id: "trading", name: "Trading Floor", crew: "Broker", role: "Paper fills", color: "#4dff88", floor: ["#123322", "#163c28"], wall: "#0b2214",
    info: "Approved orders fill on paper at the best ask in Polymarket's live order book; sells fill at the best bid. One screen here per open position: green is up, red is down.",
    pill: (S) => `${S.s.open_positions} open`,
    line: (S) => S.halted ? "Asleep: trading halted" : S.lastFill ? `Filled ${S.lastFill.outcome || ""} “${short(S.lastFill.question, 30)}” ${ago(S.lastFill.ts)}` : "No fills yet",
@@ -954,7 +993,7 @@ const ROOMS = [
      });
      if (!pos.length) ptext(c, "NO POSITIONS", 48 - ptextW("NO POSITIONS") / 2, 34, "#2a8a4c");
    }},
-  {id: "archive", name: "Archive", crew: "Clerk", role: "Logs & settlement", color: "#a685ff", floor: ["#241c42", "#2b224e"], wall: "#17112d", go: "sec-trades",
+  {id: "archive", name: "Archive", crew: "Clerk", role: "Logs & settlement", color: "#a685ff", floor: ["#241c42", "#2b224e"], wall: "#17112d",
    info: "Every decision and every paper trade is appended to a JSONL log, and the account is rebuilt from that log on start-up. When a market resolves, its positions are settled at $1 or $0 a share.",
    pill: (S) => `${S.D.length} entries`,
    line: (S) => S.halted ? "Asleep: trading halted" : S.lastExit ? `${S.lastExit.status === "settled" ? "Settled" : "Recorded a sale of"} “${short(S.lastExit.question, 30)}”` : `${S.D.length} decisions and ${data.trades.length} trades on file`,
@@ -972,7 +1011,7 @@ const ROOMS = [
      crew(c, S.halted ? 20 : wx, S.halted ? 26 : 36, this.color, HAIR[5], S.halted ? "sleep" : "walk", t);
      if (!S.halted) R(c, wx + 6, 41, 3, 2, "#ffffff");
    }},
-  {id: "vault", name: "Vault", crew: "Keeper", role: "Cash & equity", color: "#ffd23f", floor: ["#352d10", "#3f3614"], wall: "#231e09", go: "sec-overview",
+  {id: "vault", name: "Vault", crew: "Keeper", role: "Cash & equity", color: "#ffd23f", floor: ["#352d10", "#3f3614"], wall: "#231e09",
    info: "The paper account started with $100. Cash goes down when the agent buys and up when it sells or a market settles. Equity is cash plus the current market value of open positions.",
    pill: (S) => usd(S.s.cash) + " cash",
    line: (S) => S.halted ? "Asleep: trading halted" : `Holding ${usd(S.s.cash)} cash · equity ${usd(S.s.equity)}`,
@@ -992,7 +1031,7 @@ const ROOMS = [
      const wx = REDUCED ? 46 : 20 + Math.round(Math.abs(((t * 1.2) % 56) - 28)) * 2;
      crew(c, S.halted ? 46 : wx, S.halted ? 18 : 22, this.color, HAIR[6], S.halted ? "sleep" : "walk", t);
    }},
-  {id: "exits", name: "Exit Watch", crew: "Sentry", role: "Stop-loss & take-profit", color: "#ff5470", floor: ["#38141e", "#421824"], wall: "#250c13", go: "sec-positions",
+  {id: "exits", name: "Exit Watch", crew: "Sentry", role: "Stop-loss & take-profit", color: "#ff5470", floor: ["#38141e", "#421824"], wall: "#250c13",
    info: "Before every run, each open position is checked: if it has lost half its cost (stop-loss) or its price reaches 95¢ (take-profit) it is sold at the best bid. Positions over the per-market cap are trimmed.",
    pill: (S) => S.near ? `nearest stop ${Math.round(Math.max(0, S.near.k) * 100)}%` : "no positions",
    line: (S) => S.halted ? "Asleep: trading halted" : S.alert ? `Alert: “${short(S.near.p.question, 30)}” is close to its stop-loss` : `Watching ${S.s.open_positions} positions · stop −${Math.round((S.L.stop_loss_pct ?? 0) * 100)}% · take-profit ${S.L.take_profit_price ?? "off"}`,
@@ -1013,24 +1052,23 @@ const ROOMS = [
 ];
 ROOMS.forEach(r => r.ctx = null);
 const ROOM = Object.fromEntries(ROOMS.map(r => [r.id, r]));
-let frame = 0, S = null, selected = null;
+let frame = 0, S = null;
 
 function buildStation() {
   const map = $("map");
   ROOMS.forEach(r => {
     const b = document.createElement("button");
     b.className = "room"; b.id = "room-" + r.id; b.style.setProperty("--c", r.color);
-    b.setAttribute("aria-label", r.command ? "Command Deck: open the full dashboard" : `${r.name}: ${r.crew}, ${r.role}. Show details`);
+    b.setAttribute("aria-label", `${r.name}: ${r.crew}, ${r.role}. Go inside`);
     const cv = document.createElement("canvas"); cv.width = RW; cv.height = RH;
     const head = document.createElement("span"); head.className = "room-head";
     const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = r.name;
     const pill = document.createElement("span"); pill.className = "pill";
     head.append(tag, pill); b.append(head, cv);
-    b.addEventListener("click", () => r.command ? openDash(b, r.go) : showRoom(r.id));
+    b.addEventListener("click", () => go("#room/" + r.id));
     map.appendChild(b);
     r.ctx = cv.getContext("2d"); r.el = b; r.pillEl = pill;
   });
-  $("map").addEventListener("click", (e) => { if (e.target === $("map")) hidePopup(); });
 }
 
 function drawRooms() {
@@ -1059,13 +1097,13 @@ function renderStation() {
   $("crew-count").textContent = `${ROOMS.length} aboard`;
   $("crew-list").replaceChildren(...ROOMS.map(r => {
     const li = document.createElement("li"), b = document.createElement("button");
-    b.className = "crew-item" + (selected === r.id ? " sel" : ""); b.style.setProperty("--c", r.color);
+    b.className = "crew-item"; b.style.setProperty("--c", r.color);
     const state = S.halted ? "off" : r.id === "exits" && S.alert ? "busy" : r.id === "risk" && S.refusedRecent ? "busy" : "on";
     b.innerHTML = `<span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span>
       <span class="crew-name">${esc(r.crew.toUpperCase())} <small>${esc(r.role)}</small><span class="dot ${state === "on" ? "" : state}" title="${esc(state)}"></span></span>
       <span class="crew-line"></span>`;
     b.querySelector(".crew-line").textContent = r.line(S);          // may contain market text: textContent only
-    b.addEventListener("click", () => r.command ? openDash(r.el, r.go) : showRoom(r.id));
+    b.addEventListener("click", () => go("#room/" + r.id));
     li.appendChild(b); return li;
   }));
 
@@ -1074,7 +1112,6 @@ function renderStation() {
   $("comms-count").textContent = data.decisions.length ? `${data.decisions.length} logged` : "";
   $("msgs").replaceChildren(...(msgs.length ? msgs : [Object.assign(document.createElement("li"), {className: "muted", textContent: "No messages yet. The first run will report here."})]));
 
-  if (selected) showRoom(selected, false);
   drawRooms();
 }
 
@@ -1099,83 +1136,440 @@ function comm(d) {
   return li;
 }
 
-function showRoom(id, focus = true) {
-  const r = ROOM[id], p = $("popup");
-  selected = id;
-  ROOMS.forEach(x => x.el.classList.toggle("sel", x.id === id));
-  document.querySelectorAll(".crew-item").forEach((b, i) => b.classList.toggle("sel", ROOMS[i].id === id));
-  const status = S.halted ? ["Halted", "bad"] : (id === "exits" && S.alert) || (id === "risk" && S.refusedRecent) ? ["Alert", "warn"] : ["Online", "ok"];
-  p.style.setProperty("--c", r.color);
-  p.innerHTML = `
-    <div class="popup-head"><span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span>
-      <h3 id="pop-name">${esc(r.name)}</h3><span class="lv">${esc(r.crew.toUpperCase())}</span>
-      <button class="x" aria-label="Close">✕</button></div>
-    <div class="sub2">${esc(r.role)}</div>
-    <div class="rows"><div class="box"><small>Status</small><b class="${status[1]}">● ${status[0]}</b></div>
-      ${r.rows(S).map(([k]) => `<div class="box"><small>${esc(k)}</small><b></b></div>`).join("")}</div>
-    <p class="info" hidden></p>
-    <div class="actions"><button class="btn primary" data-a="manage">Manage ↗</button><button class="btn" data-a="info" aria-expanded="false">Info</button></div>`;
-  p.querySelectorAll(".rows .box b").forEach((b, i) => { if (i > 0) b.textContent = r.rows(S)[i - 1][1]; });
-  p.querySelector(".info").textContent = r.info;
-  p.querySelector(".x").addEventListener("click", hidePopup);
-  p.querySelector("[data-a=manage]").addEventListener("click", () => openDash(r.el, r.go));
-  p.querySelector("[data-a=info]").addEventListener("click", (e) => {
-    const i = p.querySelector(".info"); i.hidden = !i.hidden; e.currentTarget.setAttribute("aria-expanded", String(!i.hidden));
-  });
-  p.hidden = false;
-  // place it beside the room, inside the map
-  const wrap = p.parentElement.getBoundingClientRect(), rb = r.el.getBoundingClientRect();
-  let left = rb.right - wrap.left + 10;
-  if (left + p.offsetWidth > wrap.width) left = rb.left - wrap.left - p.offsetWidth - 10;
-  if (left < 0) left = Math.max(0, (wrap.width - p.offsetWidth) / 2);
-  const top = Math.max(8, Math.min(rb.top - wrap.top, wrap.height - p.offsetHeight - 8));
-  p.style.left = left + "px"; p.style.top = top + "px";
-  if (focus) p.querySelector("[data-a=manage]").focus();
+/* ---------- inside a room: a bigger scene whose objects each open one thing ---------- */
+const BW = 240, BH = 135, WALL = 48;
+
+function person(c, x, y, suit, hair, pose, t, view = "back") {
+  const dark = mix(suit, "#000000", .35), skin = "#f2c29b", asleep = pose === "sleep";
+  const walk = pose === "walk", step = t % 2, nod = asleep ? 2 : pose === "type" && t % 9 === 0 ? 1 : 0;
+  R(c, x + 1, y + 20, 10, 2, "rgba(0,0,0,.35)");
+  R(c, x + 3, y + 15, 2, walk && step ? 4 : 5, "#1b2238"); R(c, x + 7, y + 15, 2, walk && !step ? 4 : 5, "#1b2238");
+  R(c, x + 2, y + 8, 8, 8, suit); R(c, x + 2, y + 14, 8, 1, dark);
+  if (pose === "type") {
+    R(c, x, y + 9, 2, 4, dark); R(c, x + 10, y + 9, 2, 4, dark);
+    R(c, x, y + 7 + step, 2, 2, skin); R(c, x + 10, y + 8 - step, 2, 2, skin);
+  } else {
+    R(c, x, y + 9, 2, 5, dark); R(c, x + 10, y + 9, 2, 5, dark);
+    R(c, x, y + 14, 2, 1, skin); R(c, x + 10, y + 14, 2, 1, skin);
+  }
+  const h = y + nod;
+  R(c, x + 2, h, 8, 8, hair); R(c, x + 3, h, 4, 1, mix(hair, "#ffffff", .25));
+  if (view === "front") {
+    R(c, x + 3, h + 3, 6, 5, skin);
+    const shut = asleep || t % 15 === 0;
+    R(c, x + 4, h + 4, 1, 1, shut ? "#c08a66" : "#1b1b1b"); R(c, x + 7, h + 4, 1, 1, shut ? "#c08a66" : "#1b1b1b");
+    R(c, x + 5, h + 6, 2, 1, "#c96f5a");
+  } else { R(c, x + 1, h + 3, 1, 2, skin); R(c, x + 10, h + 3, 1, 2, skin); R(c, x + 4, h + 7, 4, 1, skin); }
+  if (asleep) { const k = t % 6; ptext(c, "Z", x + 12 + k, y - 4 - k, "#9fb4ff"); if (k > 2) ptext(c, "Z", x + 17 + k, y - 10 - k, "#6f86d8"); }
 }
-function hidePopup() {
-  const was = selected; selected = null;
-  $("popup").hidden = true;
-  ROOMS.forEach(x => x.el.classList.remove("sel"));
-  document.querySelectorAll(".crew-item").forEach(b => b.classList.remove("sel"));
-  if (was) ROOM[was].el.focus();
+const pingpong = (t, a, b) => REDUCED ? Math.round((a + b) / 2) : a + Math.abs((t % (2 * (b - a))) - (b - a));
+/* someone wandering between a and b, facing us; asleep on the spot when halted */
+function walker(c, t, S, a, b, y, suit, hair) { person(c, S.halted ? a : pingpong(t, a, b), y, suit, hair, S.halted ? "sleep" : "walk", t, "front"); }
+
+function frameScreen(c, x, y, w, h, glow) { R(c, x, y, w, h, "#05070f"); R(c, x + 1, y + 1, w - 2, h - 2, mix(glow, "#05070f", .82)); R(c, x + 1, y + 1, w - 2, 1, mix(glow, "#05070f", .6)); }
+function bigDesk(c, x, y, w, col = "#2a3358") {
+  R(c, x, y, w, 6, col); R(c, x, y, w, 1, mix(col, "#ffffff", .3)); R(c, x, y + 6, w, 5, mix(col, "#000000", .4));
+  R(c, x + 2, y + 11, 2, 4, "#05070f"); R(c, x + w - 4, y + 11, 2, 4, "#05070f");
+}
+function monitor(c, x, y, glow, t) {
+  R(c, x, y, 18, 12, "#05070f"); R(c, x + 1, y + 1, 16, 10, mix(glow, "#000000", .78)); R(c, x + 8, y + 12, 2, 2, "#05070f");
+  for (let j = 0; j < 4; j++) R(c, x + 2, y + 2 + j * 2, 3 + ((j * 5 + (REDUCED ? 0 : t)) % 11), 1, mix(glow, "#000000", .2));
+}
+function bigPlant(c, x, y) {
+  R(c, x + 3, y + 12, 8, 7, "#8a4b2a"); R(c, x + 2, y + 11, 10, 2, "#a9602f");
+  R(c, x + 6, y, 2, 12, "#3fd172"); R(c, x + 2, y + 3, 3, 8, "#2fae5b"); R(c, x + 9, y + 3, 3, 8, "#2fae5b"); R(c, x, y + 6, 2, 4, "#2fae5b"); R(c, x + 12, y + 6, 2, 4, "#2fae5b");
+}
+function spaceWindow(c, x, y, w, h, t) {
+  R(c, x, y, w, h, "#3b4670"); R(c, x + 2, y + 2, w - 4, h - 4, "#03050f");
+  for (let i = 0; i < 16; i++) R(c, x + 3 + (i * 37) % (w - 6), y + 3 + (i * 23) % (h - 6), 1, 1, (i + t) % 11 ? "#8fa3d8" : "#ffffff");
+  circle(c, x + w - 12, y + 12, 6, "#4a5fa8", true);
+}
+function leverBox(c, x, y, halted, t) {
+  R(c, x, y, 30, 34, "#1a2040"); R(c, x, y, 30, 2, "#ffd23f"); R(c, x, y + 32, 30, 2, "#ffd23f");
+  R(c, x + 13, y + 7, 4, 20, "#05070f");
+  const ky = halted ? y + 20 : y + 6;
+  R(c, x + 14, Math.min(ky, y + 17), 2, Math.abs(ky - (y + 17)) + 2, "#8e9ac6"); R(c, x + 10, ky, 10, 6, halted ? "#ff5470" : "#4dff88");
+  R(c, x + 23, y + 8, 4, 4, halted ? (t % 2 ? "#ff5470" : "#7a1f30") : "#174d2a");
+}
+function curve(c, x, y, w, h, vals, max, col) {          // step line of values across a screen
+  if (!vals.length) return;
+  let px = x, py = y + h - 1;
+  vals.forEach((v, i) => { const nx = x + (i + 1) / vals.length * (w - 1), ny = y + h - 1 - v / (max || 1) * (h - 1); line(c, px, py, px, ny, col); line(c, px, ny, nx, ny, col); px = nx; py = ny; });
 }
 
-/* ---------- open / close the dashboard ---------- */
-let opener = null;
-function openDash(from, section) {
-  const dash = $("dash"), r = (from || $("room-command")).getBoundingClientRect();
-  opener = from || $("room-command");
-  $("popup").hidden = true;
-  dash.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
-  dash.hidden = false;
-  dash.classList.remove("opening"); void dash.offsetWidth; dash.classList.add("opening");
-  document.body.style.overflow = "hidden";
+/* --- shared bits for the detail pages (market and LLM text always goes through esc) --- */
+const facts = (rows) => `<div class="facts">${rows.map(([k, v, c]) => `<div class="box"><small>${esc(k)}</small><b class="${c || ""}">${esc(v)}</b></div>`).join("")}</div>`;
+const none = (msg) => `<div class="empty">${esc(msg)}</div>`;
+const tbl = (head, rows) => `<div class="scroll-x"><table><thead><tr>${head.map(h => `<th class="${h[0] === "#" ? "num" : ""}">${esc(h.replace(/^#/, ""))}</th>`).join("")}</tr></thead><tbody>${
+  rows.map(r => `<tr>${r.map((v, i) => `<td class="${head[i][0] === "#" ? "num" : ""}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const money = (x) => `<span class="${cls(x)}">${arrow(x)}${signed(x)}</span>`;
+const marketPriceOf = (d) => d.market_price ?? d.fill?.price ?? (d.status === "refused" ? d.price : null) ?? null;
+const estimates = () => data.decisions.filter(d => d.llm_price != null && d.question);
+const daysText = (n) => n == null ? "any date" : `${n} days`;
+/* how far a position has fallen toward its stop-loss: 0 = at or above cost, 1 = stop hit, null = unknown */
+const stopProgress = (p) => data.limits.stop_loss_pct == null || p.pnl == null || !p.cost ? null : Math.max(0, Math.min(1, -p.pnl / p.cost / data.limits.stop_loss_pct));
+const stopPrice = (p) => data.limits.stop_loss_pct == null || p.avg_price == null ? null : p.avg_price * (1 - data.limits.stop_loss_pct);
+function stopBar(p) {
+  const k = stopProgress(p);
+  if (k == null) return `<p class="muted">${data.limits.stop_loss_pct == null ? "Stop-loss is off." : "No current price, so the distance to the stop-loss is unknown."}</p>`;
+  const pc = Math.round(k * 100);
+  return `<div class="meter"><div class="meter-head"><span>${k >= .7 ? chip("refused").replace("Refused", "Close to stop-loss") : "Way to stop-loss"}</span><b>${pc}%</b></div>
+    <div class="track" role="meter" aria-label="Way to stop-loss" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}"><div class="fill ${k >= .99 ? "full" : k >= .7 ? "warn" : ""}" style="width:${pc}%"></div></div>
+    <div class="meter-note">Now ${esc(price(p.price))} · stop at ${esc(price(stopPrice(p)))} · take-profit at ${data.limits.take_profit_price ?? "off"}</div></div>`;
+}
+function equityHTML() {
+  const s = data.summary, pnl = S.pnl;
+  return `<div class="hero">${usd(s.equity)}</div><div class="delta">${pnl == null ? "Some positions are unpriced" : `${money(pnl)} <span class="muted">vs ${usd(data.starting_cash, 0)} start</span>`}</div>`;
+}
+function killPanel(box) {
+  const on = data.limits.kill_switch;
+  box.innerHTML = `${facts([["Trading", on ? "Halted" : "Running", on ? "bad" : "ok"]])}
+    <p class="lead">${on ? "The kill switch is on. Nothing is bought or sold until you resume." : "Halting stops every paper buy and sell, including stop-losses, until you resume."}</p>
+    <button class="btn ${on ? "primary" : "danger"}">${on ? "Resume trading" : "Halt trading"}</button>`;
+  box.querySelector("button").addEventListener("click", toggleKill);
+}
+function positionPanel(token) {
+  return (box) => {
+    const p = data.positions.find(p => p.token === token);
+    if (!p) { box.innerHTML = none("This position is closed."); return; }
+    const why = data.decisions.find(d => d.status === "filled" && d.token === token);
+    box.innerHTML = `<h3 class="q-big">${esc(p.question || "Unknown market")}</h3>
+      ${facts([["Betting on", p.outcome ?? "?"], ["P&L", signed(p.pnl), cls(p.pnl)], ["Value now", usd(p.value)], ["Cost", usd(p.cost)],
+               ["Shares", p.shares.toFixed(1)], ["Average price", price(p.avg_price)], ["Price now", price(p.price)], ["Ends", p.end ? new Date(p.end).toLocaleDateString() : "?"]])}
+      ${stopBar(p)}
+      <div class="sell-row"><span class="label">Paper-sell</span>${[.25, .5, 1].map(f => `<button class="btn" data-f="${f}" ${p.closed || p.price == null ? "disabled" : ""}>${f === 1 ? "All" : f * 100 + "%"}</button>`).join("")}</div>
+      ${why && why.llm_output ? `<h4>Why Oracle liked it</h4><pre class="reason"></pre>` : ""}`;
+    box.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => sell(token, +b.dataset.f)));
+    if (why && why.llm_output) box.querySelector(".reason").textContent = why.llm_output;
+  };
+}
+const ruleRows = () => { const g = data.strategy; return [
+  ["Minimum edge", `${(g.min_edge * 100).toFixed(0)} points`, "The estimate must beat the market price by at least this much."],
+  ["Maximum ratio", `${g.max_edge_ratio}×`, "An estimate more than this many times the market price is treated as a mistake."],
+  ["Maximum gap", `${(g.max_edge_abs * 100).toFixed(0)} points`, "An estimate further than this from the market price is treated as a mistake."]]; };
+const capRows = () => { const L = data.limits; return [
+  ["Per trade", usd(L.max_trade_usd, 0), "Larger orders are cut down to this."], ["Per market", usd(L.max_market_exposure_usd, 0), "Most you can have in one market."],
+  ["Per event", usd(L.max_event_exposure_usd, 0), "Most you can have across markets on the same event."], ["All positions", usd(L.max_open_exposure_usd, 0), "Most you can have invested at once."],
+  ["Trades per day", String(L.max_trades_per_day), "Buys only. Sells don't count."], ["Loss per day", usd(L.max_daily_loss_usd, 0), "New buys stop once today's realized loss reaches this."]]; };
+const ruleTable = (rows) => tbl(["Rule", "Setting", "What it does"], rows.map(r => [esc(r[0]), `<b>${esc(r[1])}</b>`, `<span class="muted">${esc(r[2])}</span>`]));
+const refusedList = () => data.decisions.filter(d => d.status === "refused");
+const errorList = () => data.decisions.filter(d => d.status === "error" || d.status === "gave_up");
+const closedTrades = () => data.trades.filter(r => r.side === "SELL" || r.side === "SETTLE");
+/* keep the start and the end: similar markets often differ only in the date */
+const deskLabel = (p) => { const q = (p.question || "Position").replace(/^Will (the )?/, "").replace(/\?$/, ""); return q.length <= 28 ? q : `${q.slice(0, 13).trim()}…${q.slice(-13).trim()}`; };
+const stopTracks = () => data.positions.slice(0, 6);
+
+/* Each object: id, label, box [x,y,w,h] in scene pixels, title/sub for its page,
+   draw(c, t, S), and panel(box), which fills the page with that one thing. */
+const INSIDE = {
+  scout: {
+    crewAt: [45, 72], decor(c, t, S, r) { spaceWindow(c, 176, 8, 52, 32, t); bigPlant(c, 8, 108); },
+    people(c, t, S, r) { walker(c, t, S, 34, 120, 104, mix(r.color, "#ffffff", .35), HAIR[1]); },
+    furniture(c, t, S, r) { monitor(c, 32, 51, r.color, t); monitor(c, 54, 51, r.color, t + 4); bigDesk(c, 22, 63, 60); },
+    objects: () => [
+      {id: "radar", label: "Topic radar", box: [150, 57, 74, 66], title: "Topic radar", sub: "Scout searches one topic per run and moves to the next every 2 hours",
+       draw(c, t, S, r) {
+         const cx = 187, cy = 90, n = 30; circle(c, cx, cy, n + 2, "#0b2433", true); circle(c, cx, cy, n, "#0a3a4a", true);
+         [n, 20, 10].forEach(k => circle(c, cx, cy, k, k === n ? r.color : "#11586c")); R(c, cx - n, cy, 2 * n, 1, "#11586c"); R(c, cx, cy - n, 1, 2 * n, "#11586c");
+         if (S.halted) return;
+         const a = REDUCED ? 1 : t * .25; for (let k = 8; k >= 0; k--) line(c, cx, cy, cx + Math.cos(a - k * .06) * (n - 1), cy + Math.sin(a - k * .06) * (n - 1), mix(r.color, "#0a3a4a", k / 9));
+         [[.8, 16], [2.6, 24], [4.4, 12], [5.5, 22]].forEach(([b, d]) => { const lit = (((a - b) % 6.283) + 6.283) % 6.283 < 1.4; R(c, cx + Math.cos(b) * d, cy + Math.sin(b) * d, 2, 2, lit ? "#ffffff" : "#1f7f96"); });
+       },
+       panel(box) {
+         const up = data.schedule.upcoming || [];
+         box.innerHTML = facts([["Last searched", S.topic], ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Up next", up[0] ? up[0].topic : "nothing scheduled"]])
+           + (up.length ? tbl(["Run", "Topic"], up.map(u => [when(u.ts), esc(u.topic)])) : none("The schedule is not installed"));
+       }},
+      {id: "rules", label: "Search rules", box: [12, 7, 66, 33], title: "Search rules", sub: "How a run narrows Polymarket down to one market",
+       draw(c, t, S, r) { frameScreen(c, 12, 7, 66, 33, r.color); [54, 36, 20, 6].forEach((w, i) => R(c, 45 - w / 2, 12 + i * 6, w, 4, mix(r.color, "#05070f", .15 + i * .12))); },
+       panel(box) {
+         const g = data.strategy;
+         box.innerHTML = ruleTable([
+           ["Events fetched", String(g.events_to_fetch), "The most-traded open events on Polymarket."],
+           ["Resolves within", daysText(g.max_days_to_resolve), "Later markets are ignored, so results come back sooner."],
+           ["Best events for the topic", String(g.event_candidates), "Picked by how closely they match the topic."],
+           ["Markets shortlisted", String(g.market_candidates), "From those events. Oracle gets the first one that passes the checks below."],
+           ["Price range", `${(g.min_entry_price * 100).toFixed(0)}¢ to ${((1 - g.min_entry_price) * 100).toFixed(0)}¢`, "Every outcome must be priced inside this range."],
+           ["Cooldown", g.skip_cooldown_hours == null ? "off" : `${g.skip_cooldown_hours} hours`, "A market that was passed on or refused is left alone for this long."]]);
+       }},
+      {id: "seen", label: "Markets looked at", box: [90, 7, 74, 33], title: "Markets looked at", sub: "Every market Scout has handed to Oracle, newest first",
+       draw(c, t, S, r) { frameScreen(c, 90, 7, 74, 33, r.color); estimates().slice(0, 7).forEach((d, i) => { R(c, 94, 11 + i * 4, 3, 2, d.status === "filled" ? "#4dff88" : d.status === "refused" ? "#ff5470" : "#8e9ac6"); R(c, 99, 11 + i * 4, 20 + (String(d.question).length * 3) % 40, 2, mix(r.color, "#05070f", .45)); }); },
+       panel(box) {
+         const seen = new Map(); estimates().forEach(d => { const k = d.market_id ?? d.question; if (!seen.has(k)) seen.set(k, {d, n: 0}); seen.get(k).n++; });
+         box.innerHTML = seen.size ? tbl(["Market", "Last looked at", "Result", "#Times"], [...seen.values()].map(({d, n}) => [esc(d.question), when(d.ts), chip(d.status), n])) : none("No markets yet");
+       }},
+    ]},
+  oracle: {
+    crewAt: [189, 72], decor(c, t, S, r) { bigPlant(c, 8, 108); spaceWindow(c, 176, 8, 52, 32, t); },
+    people(c, t, S, r) { walker(c, t, S, 26, 76, 88, mix(r.color, "#ffffff", .4), HAIR[5]); },
+    furniture(c, t, S, r) { monitor(c, 186, 51, r.color, t); bigDesk(c, 168, 63, 54); },
+    objects: () => [
+      {id: "orb", label: "Latest estimate", box: [98, 56, 46, 58], title: "Latest estimate", sub: "What the AI model made of the last market it studied",
+       draw(c, t, S, r) {
+         const p = REDUCED || S.halted ? 0 : [0, 1, 2, 1][t % 4]; R(c, 106, 94, 30, 6, "#4a2450"); R(c, 100, 100, 42, 8, "#2c1430"); R(c, 100, 100, 42, 1, "#6b3573");
+         circle(c, 121, 77, 18, mix(r.color, "#33163b", .65), true); circle(c, 121, 77, 15, mix(r.color, "#ffffff", .1 + .12 * p), true); circle(c, 121, 77, 9, mix(r.color, "#ffffff", .35 + .12 * p), true); R(c, 112, 67, 4, 3, "#ffffff");
+         if (!S.halted) for (let k = 0; k < 6; k++) R(c, 121 + Math.cos(t * .4 + k) * 21, 77 + Math.sin(t * .4 + k) * 19, 1, 1, "#ffd6f7");
+       },
+       panel(box) {
+         const d = estimates()[0]; if (!d) { box.innerHTML = none("No estimates yet"); return; }
+         const m = marketPriceOf(d);
+         box.innerHTML = `<h3 class="q-big">${esc(d.question)}</h3>${facts([["Outcome", `${d.side === "SELL" ? "Sell " : ""}${d.outcome ?? "?"}`], ["AI estimate", pctf(d.llm_price)], ["Market price", m == null ? "not recorded" : pctf(m)], ["When", ago(d.ts)]])}
+           <p class="lead">${chip(d.status)} ${esc(d.reason || (d.flipped_from ? `The AI said ${d.flipped_from}, so it bought the other side` : ""))}</p><h4>What the AI wrote</h4><pre class="reason"></pre>`;
+         box.querySelector(".reason").textContent = d.llm_output || "Not recorded";
+       }},
+      {id: "estimates", label: "All estimates", box: [84, 6, 76, 35], title: "All estimates", sub: "The AI's probability next to the market's price, newest first",
+       draw(c, t, S, r) { frameScreen(c, 84, 6, 76, 35, r.color); estimates().slice(0, 8).forEach((d, i) => { const m = marketPriceOf(d) ?? 0; R(c, 89 + i * 9, 37 - d.llm_price * 26, 3, d.llm_price * 26, r.color); R(c, 92 + i * 9, 37 - m * 26, 3, m * 26, "#8e6aa0"); }); },
+       panel(box) {
+         const rows = estimates(); box.innerHTML = rows.length ? tbl(["When", "Market", "Outcome", "#AI estimate", "#Market price", "#Gap", "Result"], rows.map(d => { const m = marketPriceOf(d);
+           return [when(d.ts), esc(d.question), esc(`${d.side === "SELL" ? "Sell " : ""}${d.outcome ?? "?"}`), pctf(d.llm_price), m == null ? "n/a" : pctf(m), m == null ? "n/a" : `${d.llm_price >= m ? "+" : "−"}${Math.abs((d.llm_price - m) * 100).toFixed(1)} pts`, chip(d.status)]; })) : none("No estimates yet");
+       }},
+      {id: "rules", label: "Rule book", box: [10, 6, 60, 35], title: "Rule book", sub: "When an AI estimate is allowed to become a trade",
+       draw(c, t, S, r) { R(c, 10, 6, 60, 35, "#2c1430"); for (let s = 0; s < 3; s++) { for (let b = 0; b < 13; b++) R(c, 12 + b * 4 + (b > 7 ? 2 : 0), 8 + s * 11 + (b * 3 + s) % 3, 3, 8 - (b * 3 + s) % 3, ["#ff4fd8", "#35d7ff", "#ffd23f", "#4dff88", "#a685ff"][(b * 2 + s) % 5]); R(c, 10, 16 + s * 11, 60, 2, "#5a2c63"); } },
+       panel(box) { box.innerHTML = ruleTable(ruleRows()) + `<p class="lead muted">If the AI says an outcome is overpriced, the agent buys the other side instead.</p>`; }},
+    ]},
+  risk: {
+    crewAt: [165, 74], decor(c, t) { bigPlant(c, 220, 108); },
+    people(c, t, S, r) { walker(c, t, S, 112, 200, 106, mix(r.color, "#ffffff", .35), HAIR[0]); },
+    furniture(c, t, S, r) { monitor(c, 150, 53, r.color, t); monitor(c, 174, 53, r.color, t + 3); bigDesk(c, 142, 65, 60); },
+    objects: () => [
+      {id: "limits", label: "Limits", box: [12, 6, 80, 35], title: "Limits", sub: "How much of today's allowance is used",
+       draw(c, t, S, r) { frameScreen(c, 12, 6, 80, 35, r.color); const L = S.L; [[L.trades_today / L.max_trades_per_day, "T"], [L.exposure / L.max_open_exposure_usd, "E"], [L.realized_loss_today / L.max_daily_loss_usd, "L"]].forEach(([v, k], i) => { v = Math.max(0, Math.min(1, v)); ptext(c, k, 17, 11 + i * 10, "#ffcf9e"); R(c, 24, 11 + i * 10, 62, 5, "#05070f"); R(c, 24, 11 + i * 10, 62 * v, 5, v >= .99 ? "#ff5470" : v >= .8 ? "#ffd23f" : "#4dff88"); }); },
+       panel(box) { box.innerHTML = metersHTML(); }},
+      {id: "caps", label: "Order caps", box: [108, 6, 56, 35], title: "Order caps", sub: "The guard checks every order against these",
+       draw(c, t, S, r) { R(c, 108, 6, 56, 35, "#7a4a1f"); R(c, 110, 8, 52, 31, "#f4ead2"); for (let i = 0; i < 5; i++) { R(c, 114, 12 + i * 5, 3, 3, "#c0392b"); R(c, 120, 12 + i * 5, 24 + (i * 7) % 14, 2, "#8a7a5a"); } },
+       panel(box) { box.innerHTML = ruleTable(capRows()); }},
+      {id: "kill", label: "Kill switch", box: [186, 6, 32, 35], title: "Kill switch", sub: "Stops all paper trading", draw(c, t, S) { leverBox(c, 187, 6, S.halted, t); }, panel: killPanel},
+      {id: "blocked", label: "Blocked orders", box: [18, 72, 84, 42], title: "Blocked orders", sub: "Buys and sells the guard refused, newest first",
+       draw(c, t, S) {
+         const hot = S.halted || S.refusedRecent; R(c, 20, 78, 10, 32, "#3a2a18"); R(c, 90, 78, 10, 32, "#3a2a18"); R(c, 22, 72, 6, 6, hot && t % 2 ? "#ff5470" : "#7a1f30"); R(c, 92, 72, 6, 6, hot && t % 2 ? "#ff5470" : "#7a1f30");
+         for (let i = 0; i < 10; i++) R(c, 30 + i * 6, 88, 6, 6, i % 2 ? "#ffffff" : "#ff5470"); R(c, 30, 94, 60, 1, "#05070f");
+       },
+       panel(box) { const rows = refusedList(); box.innerHTML = rows.length ? tbl(["When", "Market", "Why it was blocked"], rows.map(d => [when(d.ts), esc(d.question || "Unknown market"), esc(d.reason)])) : none("Nothing has been blocked"); }},
+    ]},
+  mission: {
+    crewAt: [119, 72], decor(c, t) {
+      const n = new Date(), m = n.getMinutes() / 60 * 6.283 - 1.571, h = ((n.getHours() % 12) + n.getMinutes() / 60) / 12 * 6.283 - 1.571;
+      circle(c, 28, 24, 16, "#0a2226", true); circle(c, 28, 24, 14, "#e6fff9", true); for (let k = 0; k < 12; k++) R(c, 28 + Math.cos(k * .5236) * 12, 24 + Math.sin(k * .5236) * 12, 1, 1, "#0a2226");
+      line(c, 28, 24, 28 + Math.cos(m) * 11, 24 + Math.sin(m) * 11, "#0a2226"); line(c, 28, 24, 28 + Math.cos(h) * 7, 24 + Math.sin(h) * 7, "#e0405a"); bigPlant(c, 8, 110);
+    },
+    people(c, t, S, r) { walker(c, t, S, 60, 160, 106, mix(r.color, "#ffffff", .4), HAIR[3]); },
+    furniture(c, t, S, r) { monitor(c, 116, 51, r.color, t); bigDesk(c, 98, 63, 54); },
+    objects: () => [
+      {id: "schedule", label: "Run schedule", box: [58, 6, 128, 35], title: "Run schedule", sub: "Runs happen only while your Mac is on and awake",
+       draw(c, t, S, r) { frameScreen(c, 58, 6, 128, 35, r.color); (data.schedule.upcoming || []).slice(0, 8).forEach((u, i) => { const x = 62 + (i % 4) * 31, y = 10 + Math.floor(i / 4) * 15, h = new Date(u.ts * 1000).getHours(); R(c, x, y, 28, 12, i ? "#0d3a3a" : t % 4 < 2 ? r.color : "#1d8a7c"); ptext(c, `${h % 12 || 12}${h < 12 ? "AM" : "PM"}`, x + 6, y + 4, i ? "#9ff5e6" : "#05201d"); }); },
+       panel(box) { const up = data.schedule.upcoming || []; box.innerHTML = up.length ? facts([["Next run", when(up[0].ts)], ["Topic", up[0].topic], ["Trading", S.halted ? "Halted" : "On", S.halted ? "bad" : "ok"]]) + tbl(["Run", "Topic"], up.map(u => [when(u.ts), esc(u.topic)])) : none("The schedule is not installed"); }},
+      {id: "history", label: "Run history", box: [16, 58, 60, 38], title: "Run history", sub: "What each run ended up doing, newest first",
+       draw(c, t, S, r) { R(c, 18, 60, 56, 34, "#14303a"); frameScreen(c, 22, 62, 48, 22, r.color); data.decisions.slice(0, 5).forEach((d, i) => { R(c, 25, 65 + i * 4, 2, 2, d.status === "filled" ? "#4dff88" : d.status === "error" || d.status === "gave_up" ? "#ff5470" : "#8e9ac6"); R(c, 29, 65 + i * 4, 18 + (i * 11) % 18, 1, mix(r.color, "#05070f", .4)); }); for (let i = 0; i < 8; i++) R(c, 24 + i * 6, 88, 4, 3, i % 3 ? "#2a5a66" : r.color); },
+       panel(box) { const rows = data.decisions.filter(d => d.topic); box.innerHTML = rows.length ? tbl(["When", "Topic", "Result", "Detail"], rows.map(d => [when(d.ts), esc(d.topic), chip(d.status), decisionSummary(d)])) : none("No runs yet"); }},
+      {id: "errors", label: "Errors", box: [184, 56, 44, 58], title: "Errors", sub: "Runs that hit a problem. Each is retried up to 3 times",
+       draw(c, t, S, r) { const bad = S.lastError && Date.now() / 1000 - S.lastError.ts < 7200; for (let k = 0; k < 3; k++) { R(c, 185 + k * 14, 57, 13, 56, "#1b2238"); R(c, 185 + k * 14, 57, 13, 1, "#3b4670"); for (let j = 0; j < 9; j++) { R(c, 187 + k * 14, 61 + j * 6, 9, 3, "#0b0f22"); R(c, 188 + k * 14, 62 + j * 6, 1, 1, bad && k === 1 && j < 3 ? (t % 2 ? "#ff5470" : "#5a1d28") : (t + j * 3 + k) % 5 ? r.color : "#0d4a42"); } } },
+       panel(box) { const rows = errorList(); box.innerHTML = rows.length ? tbl(["When", "Step", "What went wrong"], rows.map(d => [when(d.ts), esc(d.stage || "whole run"), esc(short(d.error || d.reason, 300))])) : none("No errors"); }},
+    ]},
+  command: {
+    crewAt: [114, 84], decor(c, t, S) { circle(c, 120, 100, 30, "#26306a"); circle(c, 120, 100, 27, "#222b60"); spaceWindow(c, 4, 8, 30, 32, t); spaceWindow(c, 206, 8, 30, 32, t + 3); },
+    people(c, t, S, r) { R(c, 110, 94, 20, 16, "#0b0f22"); R(c, 112, 95, 16, 1, "#3a4ba0"); },
+    furniture() {},
+    objects: () => [
+      {id: "equity", label: "Equity", box: [42, 4, 156, 38], title: "Equity", sub: "Cash plus what your open positions are worth now",
+       draw(c, t, S, r) {
+         frameScreen(c, 42, 4, 156, 38, r.color); if (S.halted) { ptext(c, "HALTED", 120 - ptextW("HALTED", 3) / 2, 15, t % 2 ? "#ff5470" : "#ff8a9c", 3); return; }
+         ptext(c, S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2), 48, 10, "#cfe0ff", 2); if (S.pnl != null) ptext(c, (S.pnl >= 0 ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%", 48, 26, S.pnl >= 0 ? "#4dff88" : "#ff8a9c", 2);
+         curve(c, 120, 10, 72, 26, data.deployed_series.map(p => p.deployed), S.L.max_open_exposure_usd, r.color);
+       },
+       panel(box) { const s = data.summary; box.innerHTML = equityHTML() + facts([["Cash", usd(s.cash)], ["Positions worth", usd(s.market_value)], ["Unrealized P&L", signed(s.unrealized_pnl), cls(s.unrealized_pnl)], ["Realized P&L", signed(s.realized_pnl), cls(s.realized_pnl)]]); }},
+      {id: "dashboard", label: "Full dashboard", box: [82, 56, 76, 20], href: "#dashboard",
+       draw(c, t) { bigDesk(c, 82, 60, 76, "#26306a"); for (let i = 0; i < 12; i++) R(c, 86 + i * 6, 62, 4, 2, (t + i) % 7 ? ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8"][i % 5] : "#ffffff"); }},
+      {id: "comms", label: "Station comms", box: [18, 56, 40, 54], title: "Station comms", sub: "Everything the crew reported, newest first",
+       draw(c, t, S, r) { R(c, 28, 92, 20, 18, "#1b2450"); R(c, 28, 92, 20, 1, "#3a4ba0"); R(c, 37, 70, 2, 22, "#8e9ac6"); circle(c, 38, 68, 9, "#26306a", true); circle(c, 38, 68, 9, "#8e9ac6"); R(c, 37, 67, 2, 2, "#ffffff"); if (!S.halted) circle(c, 38, 68, 10 + (t % 3) * 2, mix(r.color, "#18214a", (t % 3) * .3)); },
+       panel(box) { const ul = document.createElement("ul"); ul.className = "msgs full"; ul.append(...data.decisions.map(comm)); box.replaceChildren(ul); if (!data.decisions.length) box.innerHTML = none("No messages yet"); }},
+      {id: "kill", label: "Kill switch", box: [188, 62, 32, 46], title: "Kill switch", sub: "Stops all paper trading", draw(c, t, S) { R(c, 196, 96, 14, 14, "#1a2040"); leverBox(c, 188, 62, S.halted, t); }, panel: killPanel},
+    ]},
+  trading: {
+    crewAt: [203, 52], decor() {}, people() {}, furniture() {},
+    objects: () => [
+      {id: "deployed", label: "Capital deployed", box: [8, 6, 80, 35], title: "Capital deployed over time", sub: "What your open positions cost, after each buy, sell and settlement",
+       draw(c, t, S, r) { frameScreen(c, 8, 6, 80, 35, r.color); const cap = S.L.max_open_exposure_usd; for (let x = 11; x < 85; x += 4) R(c, x, 12, 2, 1, "#8e9ac6"); curve(c, 11, 12, 74, 26, data.deployed_series.map(p => p.deployed), cap, r.color); },
+       panel(box) { box.innerHTML = `<div class="chart-wrap"></div>`; drawDeployed(box.firstChild, 380); }},
+      {id: "exposure", label: "Exposure by market", box: [98, 6, 72, 35], title: "Exposure by market", sub: "What you have in each market, against the per-market cap",
+       draw(c, t, S, r) { frameScreen(c, 98, 6, 72, 35, r.color); const cap = S.L.max_market_exposure_usd; data.per_market.slice(0, 6).forEach((m, i) => R(c, 102, 10 + i * 5, Math.min(60, m.cost / cap * 60), 3, mix(r.color, "#05070f", i * .08))); R(c, 163, 8, 1, 31, "#8e9ac6"); },
+       panel(box) { box.innerHTML = `<div class="chart-wrap"></div>`; drawMarkets(box.firstChild); }},
+      {id: "positions", label: "All positions", box: [180, 6, 52, 35], title: "All positions", sub: "Sells are paper only and go through the guard",
+       draw(c, t, S, r) { frameScreen(c, 180, 6, 52, 35, r.color); data.positions.slice(0, 6).forEach((p, i) => { R(c, 184, 10 + i * 5, 26, 2, "#3b6b4c"); R(c, 216, 10 + i * 5, 11, 2, p.pnl == null ? "#8e9ac6" : p.pnl >= 0 ? "#4dff88" : "#ff5470"); }); },
+       panel(box) { renderPositions(box); }},
+      ...data.positions.slice(0, 6).map((p, i) => {
+        const x = 8 + (i % 3) * 58, y = 51 + Math.floor(i / 3) * 43;
+        return {id: "pos-" + p.token.slice(0, 16), label: deskLabel(p), desk: true, box: [x, y, 48, 40], title: "Position", sub: "One open paper position",
+          draw(c, t, S, r) {
+            const col = p.pnl == null ? "#8e9ac6" : p.pnl >= 0 ? "#4dff88" : "#ff5470", up = (p.pnl ?? 0) >= 0;
+            R(c, x + 10, y, 28, 14, "#05070f"); R(c, x + 11, y + 1, 26, 12, mix(col, "#000000", .82));
+            let last = null; for (let k = 0; k < 24; k++) { const v = y + 7 + Math.round((up ? 12 - k : k - 12) / 4 + Math.sin((k + (REDUCED || S.halted ? 0 : t)) * .9) * 1.3); if (last != null) line(c, x + 11 + k, last, x + 12 + k, v, col); last = v; }
+            bigDesk(c, x, y + 14, 48); person(c, x + 18, y + 18, mix(r.color, "#000000", (i % 3) * .15), HAIR[(i + 2) % HAIR.length], S.halted ? "sleep" : "type", t + i * 2);
+          },
+          panel: positionPanel(p.token)};
+      }),
+      {id: "fills", label: "Recent buys", box: [186, 90, 42, 36], title: "Recent buys", sub: "Orders Broker filled at the best price on offer, newest first",
+       draw(c, t, S) { R(c, 188, 102, 38, 22, "#26335c"); R(c, 188, 102, 38, 2, "#4a5c94"); R(c, 193, 106, 28, 3, "#05070f"); const n = S.halted || REDUCED ? 8 : t % 12; R(c, 196, 92 + (12 - n) / 2, 22, 10 - (12 - n) / 2, "#f4f7ff"); for (let j = 0; j < 3; j++) R(c, 199, 95 + j * 3, 14 - j * 3, 1, "#8e9ac6"); R(c, 220, 112, 3, 3, t % 4 ? "#4dff88" : "#174d2a"); },
+       panel(box) { const rows = data.trades.filter(r => r.side === "BUY"); renderTrades(box, rows, "No buys yet"); }},
+    ]},
+  archive: {
+    crewAt: [28, 78], decor(c, t) { bigPlant(c, 140, 28 + 80); },
+    people(c, t, S, r) { const x = S.halted ? 60 : pingpong(t, 60, 140); person(c, x, 104, mix(r.color, "#ffffff", .35), HAIR[2], S.halted ? "sleep" : "walk", t, "front"); if (!S.halted) { R(c, x + 2, 114, 8, 5, "#f4f7ff"); R(c, x + 3, 116, 5, 1, "#8e9ac6"); } },
+    furniture() {},
+    objects: () => [
+      {id: "decisions", label: "Decision log", box: [8, 4, 150, 39], title: "Decision log", sub: "Every decision the agent and the guard made, newest first",
+       draw(c, t, S) { R(c, 8, 4, 150, 39, "#2a2048"); const n = S.D.length; let i = 0; for (let s = 0; s < 3; s++) { for (let b = 0; b < 36; b++, i++) if (i < Math.max(12, n * 2)) R(c, 11 + b * 4, 6 + s * 12 + (b * 5 + s) % 3, 3, 9 - (b * 5 + s) % 3, ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8", "#ff9a3c", "#e6ebff"][(i * 5) % 7]); R(c, 8, 15 + s * 12, 150, 2, "#5a4a8a"); } },
+       panel(box) { box.innerHTML = `<div class="filters"></div><div></div>`; renderDecisions(box.firstChild, box.lastChild); }},
+      {id: "trades", label: "Trade log", box: [176, 54, 50, 58], title: "Trade log", sub: "Every paper buy, sell and settlement, newest first",
+       draw(c) { for (let k = 0; k < 2; k++) { R(c, 177 + k * 25, 56, 23, 55, "#3b3166"); for (let j = 0; j < 4; j++) { R(c, 179 + k * 25, 58 + j * 13, 19, 11, "#4b3f80"); R(c, 185 + k * 25, 62 + j * 13, 7, 2, "#a685ff"); } } },
+       panel(box) { renderTrades(box); }},
+      {id: "closed", label: "Closed trades", box: [60, 58, 60, 28], title: "Closed trades", sub: "Positions that were sold or settled, with the profit or loss on each",
+       draw(c) { bigDesk(c, 60, 68, 60, "#3b3166"); R(c, 76, 60, 28, 10, "#7a4a1f"); R(c, 77, 59, 12, 9, "#f4ead2"); R(c, 91, 59, 12, 9, "#f4ead2"); for (let j = 0; j < 3; j++) { R(c, 79, 61 + j * 2, 8, 1, "#8a7a5a"); R(c, 93, 61 + j * 2, 8, 1, "#8a7a5a"); } },
+       panel(box) { const rows = closedTrades(), won = rows.filter(r => r.pnl > 0).length; box.innerHTML = facts([["Closed", String(rows.length)], ["Made money", String(won)], ["Realized P&L", signed(S.s.realized_pnl), cls(S.s.realized_pnl)]]) + `<div></div>`; renderTrades(box.lastChild, rows, "Nothing has been sold or settled yet"); }},
+    ]},
+  vault: {
+    crewAt: [150, 78], decor(c, t, S, r) { frameScreen(c, 10, 8, 62, 30, r.color); ptext(c, "$" + Math.round(S.s.cash), 18, 16, "#fff2b3", 3); },
+    people(c, t, S, r) { walker(c, t, S, 144, 214, 112, mix(r.color, "#ffffff", .35), HAIR[0]); }, furniture() {},
+    objects: () => [
+      {id: "equity", label: "Equity", box: [98, 2, 46, 43], title: "Equity", sub: "Cash plus what each open position is worth now",
+       draw(c, t) { circle(c, 121, 23, 20, "#5a4d1a", true); circle(c, 121, 23, 20, "#ffd23f"); circle(c, 121, 23, 15, "#7a6a2a", true); circle(c, 121, 23, 15, "#c9a52f"); for (let k = 0; k < 6; k++) { const a = k * 1.047 + (REDUCED ? 0 : t * .05); line(c, 121, 23, 121 + Math.cos(a) * 11, 23 + Math.sin(a) * 11, "#ffe68a"); } circle(c, 121, 23, 4, "#ffd23f", true); },
+       panel(box) { box.innerHTML = equityHTML() + tbl(["What", "#Worth now"], [["Cash", usd(S.s.cash)], ...data.positions.map(p => [`${esc(p.question || "Unknown market")} <span class="muted">[${esc(p.outcome ?? "?")}]</span>`, usd(p.value)]), ["<b>Equity</b>", `<b>${usd(S.s.equity)}</b>`]]); }},
+      {id: "cash", label: "Cash", box: [14, 62, 112, 60], title: "Cash", sub: "Where the paper cash came from and went",
+       draw(c, t, S) { const n = Math.max(1, Math.min(10, Math.round((S.s.cash || 0) / 10))); for (let i = 0; i < n; i++) { const row = i < 5 ? 0 : 1, x = 16 + (i % 5) * 21 + row * 5, y = 86 + row * 30; for (let k = 0; k < 6; k++) { R(c, x + k * 1.5, y - k * 4, 19 - k * 3, 4, k % 2 ? "#e0a800" : "#ffd23f"); R(c, x + k * 1.5, y - k * 4, 19 - k * 3, 1, "#ffec9c"); } if (!REDUCED && (t + i * 3) % 13 === 0) R(c, x + 8, y - 22, 2, 2, "#ffffff"); } },
+       panel(box) { const sum = (f, k) => data.trades.filter(r => r.side === f).reduce((a, r) => a + (r[k] || 0), 0); box.innerHTML = `<div class="hero">${usd(S.s.cash)}</div>` + tbl(["Step", "#Amount"], [["Started with", usd(data.starting_cash)], ["Spent on buys", usd(-sum("BUY", "usd"))], ["Back from sells", usd(sum("SELL", "proceeds"))], ["Paid out by resolved markets", usd(sum("SETTLE", "payout"))], ["<b>Cash now</b>", `<b>${usd(S.s.cash)}</b>`]]); }},
+      {id: "pnl", label: "Profit and loss", box: [168, 6, 62, 35], title: "Profit and loss", sub: "Open positions at today's prices, plus what has already been closed",
+       draw(c, t, S, r) { frameScreen(c, 168, 6, 62, 35, r.color); R(c, 172, 24, 54, 1, "#8e9ac6"); const big = Math.max(.01, ...data.positions.map(p => Math.abs(p.pnl || 0))); data.positions.slice(0, 6).forEach((p, i) => { const h = Math.max(1, Math.abs(p.pnl || 0) / big * 13), up = (p.pnl || 0) >= 0; R(c, 174 + i * 9, up ? 24 - h : 25, 6, h, up ? "#4dff88" : "#ff5470"); }); },
+       panel(box) { box.innerHTML = facts([["Total", S.pnl == null ? "n/a" : signed(S.pnl), cls(S.pnl)], ["Open positions", signed(S.s.unrealized_pnl), cls(S.s.unrealized_pnl)], ["Already closed", signed(S.s.realized_pnl), cls(S.s.realized_pnl)]]) + (data.positions.length ? tbl(["Open position", "#Cost", "#Worth now", "#P&L"], data.positions.map(p => [`${esc(p.question || "Unknown market")} <span class="muted">[${esc(p.outcome ?? "?")}]</span>`, usd(p.cost), usd(p.value), money(p.pnl)])) : none("No open positions")); }},
+    ]},
+  exits: {
+    crewAt: [190, 76], decor(c, t, S, r) { for (let k = 0; k < 2; k++) { frameScreen(c, 12 + k * 38, 8, 34, 28, r.color); for (let j = 0; j < 6; j++) R(c, 14 + k * 38, 11 + j * 4, 30, 1, mix(r.color, "#05070f", (j + t + k) % 6 ? .75 : .4)); } },
+    people(c, t, S, r) { walker(c, t, S, 160, 216, 108, mix(r.color, "#ffffff", .35), HAIR[4]); },
+    furniture(c, t, S, r) { monitor(c, 187, 55, r.color, t); bigDesk(c, 168, 67, 56); },
+    objects: () => [
+      {id: "stops", label: "Distance to stop-loss", box: [12, 58, 134, 62], title: "Distance to stop-loss", sub: "A full bar means the position gets sold at the next run",
+       draw(c, t, S, r) { R(c, 12, 58, 134, 62, "#220a11"); R(c, 12, 58, 134, 1, r.color); stopTracks().forEach((p, i) => { const k = stopProgress(p), y = 65 + i * 9; R(c, 18, y, 122, 1, "#5a1d28"); R(c, 138, y - 3, 2, 7, "#ff5470"); if (k != null) { if (t % 5) R(c, 18, y, 120 * k, 1, "#ff9aa9"); R(c, 17 + 117 * k, y - 2, 5, 5, k >= .7 ? (t % 2 ? "#ff5470" : "#ffffff") : k > 0 ? "#ffd23f" : "#4dff88"); } }); },
+       panel(box) { box.innerHTML = data.positions.length ? [...data.positions].sort((a, b) => (stopProgress(b) ?? -1) - (stopProgress(a) ?? -1)).map(p => `<div class="track-row"><h3>${esc(p.question || "Unknown market")} <span class="muted">[${esc(p.outcome ?? "?")}]</span></h3>${stopBar(p)}</div>`).join("") : none("No open positions to watch"); }},
+      {id: "rules", label: "Exit rules", box: [98, 6, 52, 35], title: "Exit rules", sub: "Checked at the start of every run",
+       draw(c, t, S, r) { R(c, 98, 6, 52, 35, "#3a1018"); R(c, 98, 6, 52, 1, r.color); circle(c, 124, 22, 11, S.alert && t % 2 ? "#ff5470" : "#8a2438", true); circle(c, 124, 22, 11, "#ff9aa9"); R(c, 119, 16, 3, 3, "#ffd0d8"); R(c, 112, 35, 24, 3, "#5a1d28"); },
+       panel(box) { const L = data.limits; box.innerHTML = ruleTable([["Stop-loss", L.stop_loss_pct == null ? "off" : `−${Math.round(L.stop_loss_pct * 100)}%`, "Sells when a position has lost this much of its cost."], ["Take-profit", L.take_profit_price == null ? "off" : cents(L.take_profit_price), "Sells when the price reaches this, since little upside is left."], ["Per-market cap", usd(L.max_market_exposure_usd, 0), "Sells the excess if a market is over its cap."]]); }},
+      {id: "past", label: "Past exits", box: [184, 4, 40, 41], title: "Past exits", sub: "Positions that were sold or settled, newest first",
+       draw(c, t, S) { R(c, 184, 4, 40, 44, "#05070f"); R(c, 187, 11, 34, 37, "#4a2430"); R(c, 187, 11, 16, 37, "#5c2d3b"); R(c, 199, 29, 2, 4, "#ffd23f"); R(c, 206, 29, 2, 4, "#ffd23f"); R(c, 190, 5, 28, 5, t % 6 ? "#174d2a" : "#1f6a3a"); for (let k = 0; k < 4; k++) R(c, 194 + k * 5, 6, 3, 3, "#4dff88"); },
+       panel(box) { const rows = data.decisions.filter(d => d.status === "sold" || d.status === "settled"); box.innerHTML = rows.length ? tbl(["When", "Market", "Why", "#P&L"], rows.map(d => [when(d.ts), esc(d.question || "Unknown market"), esc(d.status === "settled" ? "market resolved" : (d.exit_reason || "sold by you").replace(/_/g, " ")), money(d.fill ? d.fill.pnl : d.pnl)])) : none("No exits yet"); }},
+    ]},
+};
+
+/* every room's main crew member is clickable too */
+function roomObjects(r) {
+  const I = INSIDE[r.id], [x, y] = I.crewAt;
+  return [...I.objects(), {id: "crew", label: r.crew, box: [x - 3, y - 2, 18, 25], person: true, title: r.crew, sub: r.role,
+    draw(c, t, S) { person(c, x, y, r.color, HAIR[ROOMS.indexOf(r)], S.halted ? "sleep" : "type", t); },
+    panel(box) { box.innerHTML = `<p class="lead"></p>${r.rows ? facts(r.rows(S)) : ""}<p class="muted about"></p>`; box.querySelector(".lead").textContent = r.line(S); box.querySelector(".about").textContent = r.info; }}];
+}
+let inside = null;         // {room, objects, key}
+function drawInside() {
+  if (!inside || !S) return;
+  const c = $("scene").getContext("2d"), r = inside.room, I = INSIDE[r.id], t = frame;
+  R(c, 0, 0, BW, BH, r.floor[0]);
+  for (let y = WALL; y < BH; y += 8) for (let x = (y / 8) % 2 ? 0 : 8; x < BW; x += 16) R(c, x, y, 8, 8, r.floor[1]);
+  R(c, 0, 0, BW, WALL - 2, r.wall); for (let x = 0; x < BW; x += 30) R(c, x, 0, 1, WALL - 2, mix(r.wall, "#ffffff", .06));
+  R(c, 0, WALL - 3, BW, 2, mix(r.color, "#000000", .3)); R(c, 0, WALL - 1, BW, 1, "#05070f");
+  I.decor(c, t, S, r); I.furniture(c, t, S, r);
+  inside.objects.filter(o => !o.person).forEach(o => o.draw(c, t, S, r));
+  I.people(c, t, S, r);
+  inside.objects.filter(o => o.person).forEach(o => o.draw(c, t, S, r));
+}
+
+function renderRoom(r) {
+  const objects = roomObjects(r), key = r.id + objects.map(o => o.id + o.label).join("|");
+  const rebuilt = !inside || inside.key !== key;
+  inside = {room: r, objects, key};
+  const page = $("room-page"); page.style.setProperty("--c", r.color); page.classList.toggle("halted", S.halted);
+  $("rp-avatar").textContent = r.crew[0]; $("rp-name").textContent = r.name; $("rp-role").textContent = `${r.crew}: ${r.role}`;
+  $("rp-line").textContent = r.line(S);
+  if (rebuilt) {
+    const spot = (o, cls) => { const b = document.createElement("button"); b.className = cls; b.dataset.o = o.id; b.addEventListener("click", () => go(o.href || `#room/${r.id}/${o.id}`)); return b; };
+    $("spots").replaceChildren(...objects.map(o => {
+      const b = spot(o, "spot" + (o.desk ? " desk" : "") + (o.person ? " person" : "")), [x, y, w, h] = o.box, tag = document.createElement("span");
+      b.style.cssText = `left:${x / BW * 100}%;top:${y / BH * 100}%;width:${w / BW * 100}%;height:${h / BH * 100}%`;
+      tag.textContent = o.label; b.append(tag); b.setAttribute("aria-label", `Open ${o.label}`); return b;
+    }));
+    $("spot-list").replaceChildren(...objects.map(o => { const b = spot(o, "btn"); b.textContent = o.label; return b; }));
+  }
+  document.querySelectorAll("#switcher button").forEach(b => b.dataset.room === r.id ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  drawInside();
+}
+
+let thingSig = null;
+function renderThing(r, o) {
+  const sig = `${r.id}/${o.id}` + innerWidth + JSON.stringify({...data, now: 0});
+  if (sig === thingSig) return;                              // nothing changed: leave focus and open rows alone
+  thingSig = sig;
+  const page = $("thing-page"), box = $("tp-body"); page.style.setProperty("--c", r.color);
+  $("tp-back").textContent = `← Back to ${r.name}`; $("tp-title").textContent = o.title; $("tp-sub").textContent = o.sub;
+  const at = box.contains(document.activeElement) ? [...box.querySelectorAll("button")].indexOf(document.activeElement) : -1;
+  o.panel(box);
+  if (at >= 0) box.querySelectorAll("button")[at]?.focus({preventScroll: true});
+}
+
+/* ---------- pages: #room/<room>, #room/<room>/<thing>, #dashboard/<section> ---------- */
+const go = (hash) => { if (location.hash === hash) applyRoute(); else location.hash = hash; };
+function parseRoute() {
+  const [page, a, b] = location.hash.slice(1).split("/");
+  if (page === "dashboard") return {page, section: a};
+  if (page === "room" && ROOM[a]) return {page: b ? "thing" : "room", room: ROOM[a], id: b};
+  return {page: "station"};
+}
+let route = {page: "station"};
+function showPage() {
+  if (!S) return;
+  if (route.page === "thing" || route.page === "room") {
+    const o = route.page === "thing" && roomObjects(route.room).find(o => o.id === route.id && o.panel);
+    if (route.page === "thing" && !o) {                      // e.g. the position was just sold
+      toast(route.id.startsWith("pos-") ? "That position is closed" : "Nothing there"); history.replaceState(null, "", "#room/" + route.room.id); route = parseRoute();
+    }
+    $("station").hidden = true; $("room-page").hidden = route.page !== "room"; $("thing-page").hidden = route.page !== "thing";
+    if (o) renderThing(route.room, o); else renderRoom(route.room);
+  } else { $("station").hidden = false; $("room-page").hidden = $("thing-page").hidden = true; }
+}
+function applyRoute() {
+  const was = route; route = parseRoute();
+  thingSig = null;
+  const dash = route.page === "dashboard", opening = dash && $("dash").hidden;
+  $("dash").hidden = !dash; document.body.style.overflow = dash ? "hidden" : "";
+  if (opening) $("dash").classList.add("opening");
   if (data) render();
-  const target = section && section !== "sec-overview" ? $(section) : null;
-  dash.scrollTop = target ? target.offsetTop - 16 : 0;
-  $("back").focus({preventScroll: true});
+  if (dash) {
+    const target = route.section && route.section !== "sec-overview" ? $(route.section) : null;
+    $("dash").scrollTop = target ? target.offsetTop - 16 : 0; $("back").focus({preventScroll: true});
+  } else {
+    scrollTo(0, 0);
+    // going back up lands on the thing you came from; going in lands on the heading
+    const from = route.page === "room" && was.page === "thing" && was.room === route.room ? document.querySelector(`#spots [data-o="${CSS.escape(was.id)}"]`)
+      : route.page === "station" && was.room ? was.room.el : null;
+    (from || (route.page === "room" ? $("rp-name") : route.page === "thing" ? $("tp-title") : null))?.focus({preventScroll: true});
+  }
+  document.title = (route.page === "room" ? route.room.name : route.page === "thing" ? $("tp-title").textContent : dash ? "Dashboard" : "Paper Desk Station");
 }
-function closeDash() {
-  $("dash").hidden = true;
-  document.body.style.overflow = "";
-  if (selected) showRoom(selected, false);
-  (opener || $("room-command")).focus();
-}
-$("back").addEventListener("click", closeDash);
-$("st-open").addEventListener("click", (e) => openDash(e.currentTarget));
-document.querySelectorAll(".nav button[data-go]").forEach(b => b.addEventListener("click", () => openDash(b, b.dataset.go)));
+const goUp = () => go(route.page === "thing" ? "#room/" + route.room.id : "#");
+
+$("switcher").append(...ROOMS.map(r => { const b = document.createElement("button"); b.className = "btn"; b.dataset.room = r.id; b.style.setProperty("--c", r.color); b.textContent = r.name; b.addEventListener("click", () => go("#room/" + r.id)); return b; }));
+$("rp-back").addEventListener("click", goUp);
+$("tp-back").addEventListener("click", goUp);
+$("back").addEventListener("click", goUp);
+$("st-open").addEventListener("click", () => go("#dashboard"));
+document.querySelectorAll(".nav button[data-go]").forEach(b => b.addEventListener("click", () => go("#dashboard/" + b.dataset.go)));
 $("help-btn").addEventListener("click", (e) => {
   const h = $("help-text"); h.hidden = !h.hidden; e.currentTarget.setAttribute("aria-expanded", String(!h.hidden));
 });
-addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  if (!$("dash").hidden) closeDash(); else if (!$("popup").hidden) hidePopup();
-});
+addEventListener("keydown", (e) => { if (e.key === "Escape" && route.page !== "station") goUp(); });
+addEventListener("hashchange", applyRoute);
 buildStation();
-if (!REDUCED) setInterval(() => { if (!document.hidden && $("dash").hidden) { frame++; drawRooms(); } }, 170);
+if (!REDUCED) setInterval(() => {
+  if (document.hidden) return;
+  if (route.page === "station") { frame++; drawRooms(); } else if (route.page === "room") { frame++; drawInside(); }
+}, 170);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
 
-load();
+load().then(applyRoute);
 setInterval(load, 15000);
 </script>
 </body>

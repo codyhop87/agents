@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from agents.application.portfolio import gamma_market_for_token, token_price, _as_list
+from agents.application.strategy import search_settings, upcoming_runs
 from agents.polymarket.book import NoLiquidity, best_price
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
@@ -161,6 +162,7 @@ def state():
         q = names.get(r.get("token"))
         r["question"], r["outcome"] = (q if q else (None, None))
 
+    schedule = schedule_info()
     return {
         "now": time.time(),
         "starting_cash": STARTING_CASH,
@@ -180,7 +182,8 @@ def state():
             "kill_switch": Path(L.kill_switch_file).exists(),
         },
         "deployed_series": series,
-        "schedule": schedule_info(),
+        "schedule": {**schedule, "upcoming": upcoming_runs(schedule["hours"])},
+        "strategy": search_settings(),
         "trades": list(reversed(records)),
         "decisions": list(reversed(read_jsonl(decisions_path(), limit=500))),
     }
