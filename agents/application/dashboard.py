@@ -10,6 +10,7 @@ from other origins, so no other website in your browser can drive it.
 import json
 import os
 import plistlib
+import re
 import time
 from pathlib import Path
 
@@ -61,17 +62,26 @@ def market_for(token: str, fresh: bool = False):
 
 
 SCHEDULE_PLIST = Path.home() / "Library/LaunchAgents/local.polymarket-agents.paper-trade.plist"
+# systemd creates this link only while the server's timer is enabled
+SCHEDULE_TIMER = Path("/etc/systemd/system/timers.target.wants/polymarket-paper-trade.timer")
 
 
-def schedule_info(plist: Path = SCHEDULE_PLIST) -> dict:
-    """Hours the launchd paper-trade job runs at, if it is installed."""
+def schedule_info(plist: Path = SCHEDULE_PLIST, timer: Path = SCHEDULE_TIMER) -> dict:
+    """Hours the paper-trade job runs at, if it is installed: a systemd timer on
+    the server (scripts/cloud), a launchd job on a Mac."""
+    try:
+        m = re.search(r"^OnCalendar=\*-\*-\* ([\d,]+):00:00", timer.read_text(), re.M)
+        if m:
+            return {"installed": True, "host": "server", "hours": sorted(int(h) for h in m[1].split(","))}
+    except OSError:
+        pass
     try:
         with open(plist, "rb") as f:
             data = plistlib.load(f)
     except (OSError, plistlib.InvalidFileException):
-        return {"installed": False, "hours": []}
+        return {"installed": False, "host": None, "hours": []}
     hours = sorted({int(d.get("Hour", 0)) for d in data.get("StartCalendarInterval", [])})
-    return {"installed": True, "hours": hours}
+    return {"installed": True, "host": "mac", "hours": hours}
 
 
 def read_jsonl(path: str, limit: int | None = None) -> list:

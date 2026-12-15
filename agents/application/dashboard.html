@@ -1355,7 +1355,7 @@ const INSIDE = {
     people(c, t, S, r) { walker(c, t, S, 60, 160, 106, mix(r.color, "#ffffff", .4), HAIR[3]); },
     furniture(c, t, S, r) { monitor(c, 116, 51, r.color, t); bigDesk(c, 98, 63, 54); },
     objects: () => [
-      {id: "schedule", label: "Run schedule", box: [58, 6, 128, 35], title: "Run schedule", sub: "Runs happen only while your Mac is on and awake",
+      {id: "schedule", label: "Run schedule", box: [58, 6, 128, 35], title: "Run schedule", sub: data.schedule.host === "server" ? "Runs happen on your cloud server, even with your Mac off" : "Runs happen only while your Mac is on and awake",
        draw(c, t, S, r) { frameScreen(c, 58, 6, 128, 35, r.color); (data.schedule.upcoming || []).slice(0, 8).forEach((u, i) => { const x = 62 + (i % 4) * 31, y = 10 + Math.floor(i / 4) * 15, h = new Date(u.ts * 1000).getHours(); R(c, x, y, 28, 12, i ? "#0d3a3a" : t % 4 < 2 ? r.color : "#1d8a7c"); ptext(c, `${h % 12 || 12}${h < 12 ? "AM" : "PM"}`, x + 6, y + 4, i ? "#9ff5e6" : "#05201d"); }); },
        panel(box) { const up = data.schedule.upcoming || []; box.innerHTML = up.length ? facts([["Next run", when(up[0].ts)], ["Topic", up[0].topic], ["Trading", S.halted ? "Halted" : "On", S.halted ? "bad" : "ok"]]) + tbl(["Run", "Topic"], up.map(u => [when(u.ts), esc(u.topic)])) : none("The schedule is not installed"); }},
       {id: "history", label: "Run history", box: [16, 58, 60, 38], title: "Run history", sub: "What each run ended up doing, newest first",

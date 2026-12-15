@@ -718,3 +718,39 @@ def test_dashboard_state_includes_search_rules(dash):
     assert s["strategy"]["max_days_to_resolve"] == 30
     assert s["strategy"]["min_edge"] == 0.02
     assert "upcoming" in s["schedule"]
+
+
+def test_schedule_info_reads_server_timer_then_mac_job(tmp_path):
+    import plistlib
+    from agents.application.dashboard import schedule_info
+    plist, timer = tmp_path / "job.plist", tmp_path / "run.timer"
+    assert schedule_info(plist, timer) == {"installed": False, "host": None, "hours": []}
+    plist.write_bytes(plistlib.dumps({"StartCalendarInterval": [{"Hour": 10, "Minute": 0}, {"Hour": 8, "Minute": 0}]}))
+    assert schedule_info(plist, timer) == {"installed": True, "host": "mac", "hours": [8, 10]}
+    timer.write_text("[Timer]\nOnCalendar=*-*-* 8,10,22:00:00\n")
+    assert schedule_info(plist, timer) == {"installed": True, "host": "server", "hours": [8, 10, 22]}
+
+
+def _run_script(tmp_path, url):
+    """run-paper-trade.sh in a throwaway folder whose "python" just says it ran."""
+    import os, shutil, subprocess  # noqa: E401
+    from pathlib import Path
+    (tmp_path / "scripts/bash").mkdir(parents=True)
+    (tmp_path / ".venv/bin").mkdir(parents=True)
+    script = tmp_path / "scripts/bash/run-paper-trade.sh"
+    shutil.copy(Path(__file__).parent / "scripts/bash/run-paper-trade.sh", script)
+    fake = tmp_path / ".venv/bin/python"
+    fake.write_text('#!/bin/sh\necho "TRADED key=[$POLYGON_WALLET_PRIVATE_KEY]"\n')
+    fake.chmod(0o755)
+    env = {**os.environ, "NETWORK_CHECK_URL": url, "NETWORK_WAIT_SECONDS": "0", "POLYGON_WALLET_PRIVATE_KEY": "x"}
+    return subprocess.run([str(script)], env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_run_script_skips_cleanly_without_internet(tmp_path):
+    out = _run_script(tmp_path, "http://127.0.0.1:9/")
+    assert out.returncode == 0 and "Skipped: could not reach" in out.stdout and "TRADED" not in out.stdout
+
+
+def test_run_script_trades_once_online_and_drops_wallet_key(tmp_path):
+    out = _run_script(tmp_path, (tmp_path / "up").as_uri() if (tmp_path / "up").write_text("ok") else "")
+    assert out.returncode == 0 and "TRADED key=[]" in out.stdout

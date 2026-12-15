@@ -1,0 +1,75 @@
+# Runs the cloud deployment for real against a throwaway Ubuntu machine (over SSH to
+# itself). Uses no secrets and never starts a paper run.
+
+name: Cloud server setup
+
+on:
+  push:
+    paths: ["scripts/**", "requirements.txt", "agents/application/dashboard.py", ".github/workflows/cloud-setup.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HOST: runner@localhost
+      APP: /opt/polymarket-agents
+    steps:
+    - uses: actions/checkout@v5
+    - name: Let this machine SSH to itself, and stand in for macOS-only commands
+      run: |
+        mkdir -p ~/.ssh ~/stubs && chmod 700 ~/.ssh && chmod go-w ~
+        ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+        cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+        sudo systemctl start ssh
+        ssh -o StrictHostKeyChecking=accept-new "$HOST" true
+        for c in launchctl plutil; do printf '#!/bin/sh\nexit 0\n' > ~/stubs/$c; done
+        chmod +x ~/stubs/*; echo "$HOME/stubs" >> "$GITHUB_PATH"
+    - name: Setup
+      run: |
+        printf 'POLYGON_WALLET_PRIVATE_KEY="must-not-be-copied"\nOPENAI_API_KEY=""\n' > .env
+        echo '{"ts": 1, "status": "skipped", "reason": "test row"}' > decisions.jsonl
+        touch KILL paper_trades.jsonl
+        scripts/cloud/deploy.sh setup "$HOST" 2>&1 | tee setup.log || true
+        grep -q '^Installed\.' setup.log
+        grep -q 'ok    Polymarket markets' setup.log
+        grep -q 'FAIL  OpenAI key: missing' setup.log
+        if sudo grep -q must-not-be-copied $APP/.env; then echo "::error::expected this to fail"; exit 1; fi
+        test "$(sudo stat -c '%a %U' $APP/.env)" = "600 paper"
+        if systemctl is-enabled polymarket-paper-trade.timer; then echo "::error::expected this to fail"; exit 1; fi
+    - name: Refuses to switch while a check fails
+      run: |
+        if scripts/cloud/deploy.sh switch "$HOST"; then echo "::error::expected this to fail"; exit 1; fi
+        if systemctl is-enabled polymarket-paper-trade.timer; then echo "::error::expected this to fail"; exit 1; fi
+    - name: A switch that breaks halfway puts the Mac back in charge
+      run: |
+        sudo mkdir $APP/decisions.jsonl   # makes the copy fail
+        if SKIP_CHECK=1 scripts/cloud/deploy.sh switch "$HOST"; then echo "::error::expected this to fail"; exit 1; fi
+        sudo rmdir $APP/decisions.jsonl
+        ls ~/Library/LaunchAgents/local.polymarket-agents.paper-trade.plist
+        if systemctl is-enabled polymarket-paper-trade.timer; then echo "::error::two copies would trade"; exit 1; fi
+    - name: Switch
+      run: |
+        SKIP_CHECK=1 scripts/cloud/deploy.sh switch "$HOST"
+        systemctl is-enabled polymarket-paper-trade.timer
+        systemctl is-active polymarket-paper-trade.timer
+        sudo test -e $APP/KILL
+        if SKIP_CHECK=1 scripts/cloud/deploy.sh switch "$HOST"; then echo "::error::expected this to fail"; exit 1; fi
+        scripts/cloud/deploy.sh status "$HOST"
+        scripts/cloud/deploy.sh backup "$HOST"
+        grep -q 'test row' logs/server-backup-*/decisions.jsonl
+    - name: Dashboard works, on localhost only, and sees the schedule
+      run: |
+        for i in $(seq 30); do curl -sf http://127.0.0.1:8765/api/state > state.json && break; sleep 1; done
+        python3 - <<'PY'
+        import json
+        s = json.load(open("state.json"))
+        assert s["schedule"]["host"] == "server", s["schedule"]
+        assert s["schedule"]["hours"] == [8, 10, 12, 14, 16, 18, 20, 22], s["schedule"]
+        assert s["limits"]["kill_switch"] and s["decisions"], s
+        PY
+        ss -ltn | grep ':8765' | grep -q '127.0.0.1:8765'
+        sudo runuser -u paper -- sh -c "cd $APP && PYTHONPATH=. .venv/bin/python -W ignore -c 'import agents.application.trade'"

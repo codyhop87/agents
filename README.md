@@ -161,6 +161,22 @@ inside, then click any object in it (a wall chart, a trader's desk, the kill
 switch) to open a page with just that. Escape or the browser's Back button steps
 back out. The full dashboard is on the top bar and the Command Deck's console.
 
+### Running it with your computer off
+
+A Mac that is off or asleep can't run anything, so use a small always-on server:
+Ubuntu 24.04, 2 GB of memory, with your SSH key added. Then, from your Mac:
+
+```
+scripts/cloud/deploy.sh setup     root@SERVER_IP   # install; the Mac keeps trading
+scripts/cloud/deploy.sh switch    root@SERVER_IP   # move the history, stop the Mac, start the server
+scripts/cloud/deploy.sh dashboard root@SERVER_IP   # open the dashboard over SSH
+```
+
+`status` and `backup` work the same way, and running `setup` again updates the
+code and settings. It stays paper-only: wallet keys are never copied. The
+dashboard has no login, so it listens only on the server itself and is reached
+through SSH.
+
 ## Architecture
 
 The Polymarket Agents architecture features modular components that can be maintained and extended by individual community members.
