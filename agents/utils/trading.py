@@ -3,8 +3,57 @@
 Kept free of network / web3 / LLM imports so it can be unit-tested directly.
 """
 import ast
+import os
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+MIN_HOURS_TO_RESOLVE = 1   # skip markets about to close (in-play, thin books)
+
+
+def _setting(name: str, default: float) -> float | None:
+    """Positive number from the environment; empty means default, "off"/"none"
+    disables (returns None), anything else invalid raises (fail closed)."""
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    if raw.lower() in ("off", "none"):
+        return None
+    val = float(raw)
+    if val <= 0:
+        raise ValueError(f"{name} must be positive or 'off', got {raw}")
+    return val
+
+
+def max_days_to_resolve() -> float | None:
+    """Only trade markets that resolve within this many days (MAX_DAYS_TO_RESOLVE,
+    default 30), so results arrive in weeks instead of years."""
+    return _setting("MAX_DAYS_TO_RESOLVE", 30)
+
+
+def skip_cooldown_hours() -> float | None:
+    """Don't reconsider a market skipped or refused within this many hours
+    (SKIP_COOLDOWN_HOURS, default 24)."""
+    return _setting("SKIP_COOLDOWN_HOURS", 24)
+
+
+def parse_time(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def resolves_in_window(end, max_days: float | None, now: datetime | None = None) -> bool:
+    """True if `end` (ISO time) is at least MIN_HOURS_TO_RESOLVE away and, when
+    max_days is set, no more than max_days away. Unknown end dates fail."""
+    t = parse_time(end)
+    if t is None:
+        return False
+    now = now or datetime.now(timezone.utc)
+    if t < now + timedelta(hours=MIN_HOURS_TO_RESOLVE):
+        return False
+    return max_days is None or t <= now + timedelta(days=max_days)
 
 
 @dataclass

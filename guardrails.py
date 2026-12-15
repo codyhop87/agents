@@ -290,6 +290,24 @@ class DecisionLog:
             f.write(json.dumps(rec, default=str) + "\n")
         return rec
 
+    def recent(self, seconds: float, now: float | None = None) -> list[dict]:
+        """Records from the last `seconds`. Unreadable lines are skipped: this
+        log is for audit and for avoiding repeats, not for money."""
+        cutoff = (time.time() if now is None else now) - seconds
+        out = []
+        try:
+            with open(self.path) as f:
+                for line in f:
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(rec, dict) and float(rec.get("ts", 0)) >= cutoff:
+                        out.append(rec)
+        except FileNotFoundError:
+            pass
+        return out
+
 
 class Guard:
     def __init__(self, broker: PaperBroker, limits: Limits | None = None,

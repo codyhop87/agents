@@ -131,8 +131,10 @@ to the exchange and no private key is needed (this fork has no order-signing
 code). Per-trade, per-market, per-event, total exposure, daily trade and daily
 loss limits apply, plus exit rules (take-profit, stop-loss, trimming over-cap
 positions). Buys fill at the order book's best ask and sells at the best bid.
-The agent only considers markets priced 5-95% and skips trades where the LLM's
-probability is implausibly far from the market's. Every decision is logged to
+The agent only considers markets priced 5-95% that resolve within 30 days (so
+results arrive in weeks), passes over any market it skipped or was refused on in
+the last 24 hours, and skips trades where the LLM's probability is implausibly
+far from the market's. Every decision is logged to
 `decisions.jsonl`; fills, sells and settlements to `paper_trades.jsonl`.
 Create a file named `KILL` to halt all trading.
 

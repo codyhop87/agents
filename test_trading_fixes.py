@@ -1,6 +1,8 @@
 """Tests for: bounded retry, outcome-aware orders, read-only client,
 paper routing through Guard, and JSONL decision logging. No network, no keys."""
 import json
+import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -19,6 +21,7 @@ META = {
     "outcomes": "['Yes', 'No']",
     "outcome_prices": "['0.30', '0.70']",
     "clob_token_ids": "['TOKEN_YES', 'TOKEN_NO']",
+    "end": (datetime.now(timezone.utc) + timedelta(days=10)).isoformat(),
 }
 
 
@@ -51,6 +54,8 @@ def read_log(path):
 def env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("POLYGON_WALLET_PRIVATE_KEY", raising=False)
+    for name in ("MAX_DAYS_TO_RESOLVE", "SKIP_COOLDOWN_HOURS", "MIN_ENTRY_PRICE"):
+        monkeypatch.delenv(name, raising=False)   # defaults, not the user's .env
     log = tmp_path / "decisions.jsonl"
     guard = Guard(
         PaperBroker(log_path=str(tmp_path / "paper.jsonl")),
@@ -570,3 +575,93 @@ def test_maintain_tags_legacy_positions_with_event(env):
     t, _ = make_trader(pm, lookup=lambda token: market)
     t.maintain_positions()
     assert pm.guard.broker.events["TOKEN_YES"] == "777"
+
+
+# --- resolve-soon window and skip cooldown ---------------------------------
+
+from agents.utils.trading import max_days_to_resolve, resolves_in_window, skip_cooldown_hours  # noqa: E402
+
+NOW = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("end, days, ok", [
+    ("2026-12-24T12:00:00Z", 30, True),     # 10 days out
+    ("2027-02-01T00:00:00Z", 30, False),    # too far
+    ("2027-02-01T00:00:00Z", None, True),   # window off
+    ("2026-12-14T12:30:00Z", 30, False),    # closes within the hour
+    ("2026-12-01T00:00:00Z", 30, False),    # already past
+    (None, 30, False), ("soon", 30, False), # unknown: fail closed
+])
+def test_resolves_in_window(end, days, ok):
+    assert resolves_in_window(end, days, now=NOW) is ok
+
+
+def test_window_and_cooldown_settings(monkeypatch):
+    monkeypatch.delenv("MAX_DAYS_TO_RESOLVE", raising=False)
+    monkeypatch.setenv("SKIP_COOLDOWN_HOURS", "")
+    assert (max_days_to_resolve(), skip_cooldown_hours()) == (30, 24)
+    monkeypatch.setenv("MAX_DAYS_TO_RESOLVE", "off")
+    monkeypatch.setenv("SKIP_COOLDOWN_HOURS", "6")
+    assert (max_days_to_resolve(), skip_cooldown_hours()) == (None, 6)
+    monkeypatch.setenv("MAX_DAYS_TO_RESOLVE", "-3")
+    with pytest.raises(ValueError):
+        max_days_to_resolve()
+
+
+def test_trader_skips_markets_that_resolve_too_late(env):
+    pm, log = env
+    far = (FakeDoc({**META, "id": 44, "clob_token_ids": "['FAR_YES', 'FAR_NO']",
+                    "end": (datetime.now(timezone.utc) + timedelta(days=400)).isoformat()}), 0.99)
+    t, agent = make_trader(pm)
+    agent.candidates = [far, MARKET2]
+    assert t.one_best_trade(delay=0)["token"] == "SNOW_YES"
+
+
+def test_trader_skips_market_passed_on_recently(env, monkeypatch):
+    pm, log = env
+    pm.guard.decision_log.write("skipped", market_id=42, reason="LLM estimate implausible")
+    t, agent = make_trader(pm)
+    agent.candidates = [MARKET, MARKET2]
+    assert t.one_best_trade(delay=0)["token"] == "SNOW_YES"      # 42 is cooling down
+
+    monkeypatch.setenv("SKIP_COOLDOWN_HOURS", "off")
+    t2, agent2 = make_trader(pm)
+    agent2.candidates = [MARKET]
+    assert t2.one_best_trade(delay=0)["token"] == "TOKEN_YES"    # cooldown off: back in play
+
+
+def test_cooldown_counts_refusals_and_expires(env):
+    pm, log = env
+    dl = pm.guard.decision_log
+    dl.write("refused", market_id=42, reason="daily trade cap")
+    dl.write("filled", market_id=43)
+    t, _ = make_trader(pm)
+    assert t.recently_passed() == {"42"}                         # fills don't count
+    later = time.time() + 25 * 3600
+    assert [r["status"] for r in dl.recent(24 * 3600, now=later)] == []
+
+
+def test_decision_log_recent_skips_bad_lines(tmp_path):
+    p = tmp_path / "d.jsonl"
+    p.write_text('{"ts": %f, "status": "skipped", "market_id": 1}\nnot json\n[1]\n' % time.time())
+    assert [r["market_id"] for r in DecisionLog(str(p)).recent(60)] == [1]
+    assert DecisionLog(str(tmp_path / "missing.jsonl")).recent(60) == []
+
+
+def test_event_fetch_asks_only_for_events_ending_soon(env, monkeypatch):
+    pm, _ = env
+    import agents.polymarket.polymarket as mod
+    seen = []
+
+    class Resp:
+        status_code = 200
+        def json(self): return []
+
+    monkeypatch.setattr(mod.httpx, "get", lambda url, params, timeout: seen.append(params) or Resp())
+    pm.get_all_events()
+    lo = datetime.fromisoformat(seen[0]["end_date_min"].replace("Z", "+00:00"))
+    hi = datetime.fromisoformat(seen[0]["end_date_max"].replace("Z", "+00:00"))
+    assert timedelta(days=29) < hi - lo < timedelta(days=31)
+    monkeypatch.setenv("MAX_DAYS_TO_RESOLVE", "off")
+    seen.clear(); pm.get_all_events()
+    assert "end_date_max" not in seen[0]

@@ -7,6 +7,7 @@ from agents.application.portfolio import (
     settle_resolved,
     tag_positions,
 )
+from agents.utils.trading import max_days_to_resolve, resolves_in_window, skip_cooldown_hours
 from guardrails import Refused, run_bounded
 
 import ast
@@ -161,7 +162,7 @@ class Trader:
             market = self._first_unheld(filtered_markets)
             if market is None:
                 # Not an error: retrying would pick the same markets again.
-                self._log("skipped", reason="no candidate market is unheld and tradeable",
+                self._log("skipped", reason="no candidate is unheld, new, resolving soon and fairly priced",
                           topic=topic, candidates=[m[0].dict()["metadata"].get("id")
                                       for m in filtered_markets])
                 print("5. SKIPPED: no unheld, tradeable candidate market")
@@ -211,13 +212,24 @@ class Trader:
             print(f"Error at {stage}: {e}")
             raise
 
+    def recently_passed(self) -> set[str]:
+        """Market ids skipped or refused within the cooldown window."""
+        hours = skip_cooldown_hours()
+        if not hours or not self.decision_log:
+            return set()
+        return {str(r["market_id"]) for r in self.decision_log.recent(hours * 3600)
+                if r.get("status") in ("skipped", "refused") and r.get("market_id") is not None}
+
     def _first_unheld(self, markets):
         """Highest-ranked candidate that is not already held (same market or same
-        event) and whose outcomes are all priced within [min_entry, 1-min_entry],
-        so no LLM call is spent on long shots or markets the caps would block."""
+        event), was not skipped or refused recently, resolves within the window,
+        and whose outcomes are all priced within [min_entry, 1-min_entry], so no
+        LLM call is spent on long shots, repeats, or markets the caps would block."""
         broker = self.polymarket.guard.broker
         held_tokens, held_markets = set(broker.positions), broker.held_markets()
         held_events = broker.held_events()
+        passed = self.recently_passed()
+        days = max_days_to_resolve()
         lo = strategy_settings()["min_entry_price"]
         for m in markets:
             meta = m[0].dict()["metadata"]
@@ -225,6 +237,10 @@ class Trader:
             if str(meta.get("id")) in held_markets or tokens & held_tokens:
                 continue
             if meta.get("event_id") is not None and str(meta["event_id"]) in held_events:
+                continue
+            if str(meta.get("id")) in passed:
+                continue
+            if not resolves_in_window(meta.get("end"), days):
                 continue
             try:
                 prices = [float(p) for p in ast.literal_eval(meta["outcome_prices"])]

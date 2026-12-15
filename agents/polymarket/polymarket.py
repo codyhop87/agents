@@ -2,6 +2,7 @@
 # https://github.com/Polymarket/py-clob-client/tree/main/examples
 
 import os
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from dotenv import load_dotenv
@@ -11,7 +12,7 @@ from py_clob_client.clob_types import OrderBookSummary
 
 from agents.polymarket.book import best_price
 from agents.utils.objects import SimpleMarket, SimpleEvent
-from agents.utils.trading import token_id_for_outcome
+from agents.utils.trading import MIN_HOURS_TO_RESOLVE, max_days_to_resolve, token_id_for_outcome
 from guardrails import DecisionLog, Guard, Limits, PaperBroker
 
 load_dotenv()
@@ -120,10 +121,17 @@ class Polymarket:
         # Open events, most traded first. Gamma pages at 100; without filters
         # it returns the oldest (long-closed) events.
         wanted = int(os.getenv("EVENTS_TO_FETCH") or 300)
+        window = {}
+        days = max_days_to_resolve()
+        if days is not None:  # only events that end soon (markets are rechecked later)
+            now = datetime.now(timezone.utc)
+            fmt = "%Y-%m-%dT%H:%M:%SZ"
+            window = {"end_date_min": (now + timedelta(hours=MIN_HOURS_TO_RESOLVE)).strftime(fmt),
+                      "end_date_max": (now + timedelta(days=days)).strftime(fmt)}
         for offset in range(0, wanted, 100):
             params = {"active": "true", "closed": "false", "archived": "false",
                       "order": "volume24hr", "ascending": "false",
-                      "limit": min(100, wanted - offset), "offset": offset}
+                      "limit": min(100, wanted - offset), "offset": offset, **window}
             res = httpx.get(self.gamma_events_endpoint, params=params, timeout=60)
             if res.status_code != 200:
                 break

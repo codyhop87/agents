@@ -814,7 +814,7 @@ function stationState() {
 /* --- the rooms --- */
 const ROOMS = [
   {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#35d7ff", floor: ["#132c44", "#17344f"], wall: "#0c1d30", go: "sec-decisions",
-   info: "Each run searches the 300 most-traded open Polymarket events for the current topic and shortlists 20 markets. Markets you already hold, and long shots under 5¢ or over 95¢, are skipped.",
+   info: "Each run searches the 300 most-traded Polymarket events that resolve within 30 days, for the current topic, and shortlists 20 markets. It skips markets you already hold, markets it passed on in the last 24 hours, and long shots under 5¢ or over 95¢.",
    pill: (S) => S.topic,
    line: (S) => S.halted ? "Asleep: trading halted" : `Scanning ${S.topic} markets` + (S.lastRunTs ? ` · last run ${ago(S.lastRunTs)}` : ""),
    rows: (S) => [["Topic", S.topic], ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Next run", S.next], ["Rotation", "every 2h"]],
