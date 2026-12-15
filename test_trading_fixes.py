@@ -132,8 +132,10 @@ class FakeAgent:
     def map_filtered_events_to_markets(self, events):
         return [META]
 
+    candidates = [MARKET]
+
     def filter_markets(self, markets):
-        return [MARKET]
+        return self.candidates
 
     def source_best_trade(self, market):
         self.calls += 1
@@ -281,3 +283,34 @@ def test_trader_does_not_trade_if_settlement_check_fails(env):
     assert t.one_best_trade(delay=0) is None
     assert agent.calls == 0
     assert read_log(log)[-1] == read_log(log)[-1] | {"status": "error", "stage": "maintain"}
+
+
+META2 = {**META, "id": 43, "question": "Will it snow?",
+         "clob_token_ids": "['SNOW_YES', 'SNOW_NO']"}
+MARKET2 = (FakeDoc(META2), 0.8)
+
+
+def test_trader_skips_market_it_already_holds(env):
+    pm, log = env
+    pm.execute_market_order(MARKET, 1, "No")             # hold the top-ranked market
+    t, agent = make_trader(pm)
+    agent.candidates = [MARKET, MARKET2]
+    fill = t.one_best_trade(delay=0)
+    assert fill["token"] == "SNOW_YES"                   # next-ranked market instead
+    assert read_log(log)[-1]["question"] == "Will it snow?"
+
+
+def test_trader_skips_when_every_candidate_is_held(env):
+    pm, log = env
+    pm.execute_market_order(MARKET, 1, "Yes")
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(delay=0) is None
+    assert agent.calls == 0                              # no LLM spend, no retries
+    rec = read_log(log)[-1]
+    assert rec["status"] == "skipped" and rec["candidates"] == [42]
+
+
+def test_market_order_records_market_id(env):
+    pm, _ = env
+    pm.execute_market_order(MARKET, 1, "Yes")
+    assert pm.guard.broker.held_markets() == {"42"}

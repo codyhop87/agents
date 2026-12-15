@@ -377,7 +377,8 @@ class Polymarket:
         price = price_for_outcome(metadata, outcome)
         ctx = {"market_id": metadata.get("id"), "question": metadata.get("question"),
                "outcome": outcome, **(context or {})}
-        return self.guard.place(token_id, float(amount), price, context=ctx)
+        return self.guard.place(token_id, float(amount), price, context=ctx,
+                                market_id=metadata.get("id"))
 
     def get_usdc_balance(self) -> float:
         balance_res = self.usdc.functions.balanceOf(

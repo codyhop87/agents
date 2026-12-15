@@ -99,7 +99,14 @@ class Trader:
             if not filtered_markets:
                 raise ValueError("no markets left after filtering")
 
-            market = filtered_markets[0]
+            market = self._first_unheld(filtered_markets)
+            if market is None:
+                # Not an error: retrying would pick the same markets again.
+                self._log("skipped", reason="all candidate markets already held",
+                          candidates=[m[0].dict()["metadata"].get("id")
+                                      for m in filtered_markets])
+                print("5. SKIPPED: already hold every candidate market")
+                return None
             metadata = market[0].dict()["metadata"]
             ctx = {"market_id": metadata.get("id"), "question": metadata.get("question")}
 
@@ -135,6 +142,18 @@ class Trader:
             self._log("error", stage=stage, error=f"{type(e).__name__}: {e}", **ctx)
             print(f"Error at {stage}: {e}")
             raise
+
+    def _first_unheld(self, markets):
+        """Highest-ranked market with no open paper position in any outcome."""
+        broker = self.polymarket.guard.broker
+        held_tokens, held_markets = set(broker.positions), broker.held_markets()
+        for m in markets:
+            meta = m[0].dict()["metadata"]
+            tokens = {str(t) for t in ast.literal_eval(meta["clob_token_ids"])}
+            if str(meta.get("id")) in held_markets or tokens & held_tokens:
+                continue
+            return m
+        return None
 
     def maintain_positions(self) -> list:
         """Settle paper positions in markets that have resolved."""

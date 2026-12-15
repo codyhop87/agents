@@ -48,7 +48,7 @@ def test_bounded_retry_stops():
 # --- state survives restarts -----------------------------------------------
 
 def test_restart_restores_cash_positions_and_daily_count():
-    g = make(max_trades_per_day=2, max_trade_usd=10)
+    g = make(max_trades_per_day=2, max_trade_usd=10, max_market_exposure_usd=100)
     path = g.broker.log_path
     g.place("a", 10, 0.5)
     g.place("a", 4, 0.5)
@@ -56,7 +56,8 @@ def test_restart_restores_cash_positions_and_daily_count():
     b2 = PaperBroker(log_path=path)                    # simulated new process
     assert b2.cash == 86.0
     assert b2.positions == {"a": (28.0, 14.0)}
-    g2 = Guard(b2, Limits(max_trades_per_day=2, max_trade_usd=10))
+    g2 = Guard(b2, Limits(max_trades_per_day=2, max_trade_usd=10,
+                          max_market_exposure_usd=100))
     assert g2.trades_today == 2
     with pytest.raises(Refused, match="daily trade cap"):
         g2.place("b", 1, 0.5)
@@ -126,3 +127,29 @@ def test_snapshot_marks_to_market():
     assert snap["unrealized_pnl"] == pytest.approx(1.0)
     assert snap["equity"] == pytest.approx(101.0)
     assert g.broker.snapshot({})["equity"] is None     # unpriced: don't guess
+
+
+# --- per-market exposure ----------------------------------------------------
+
+def test_per_market_cap_counts_all_outcomes():
+    g = make(max_trade_usd=5, max_market_exposure_usd=10)
+    g.place("yes", 5, 0.5, market_id=1)
+    g.place("no", 5, 0.5, market_id=1)                  # other outcome, same market
+    with pytest.raises(Refused, match="per-market"):
+        g.place("yes", 1, 0.5, market_id=1)
+    g.place("other", 5, 0.5, market_id=2)               # different market is fine
+
+
+def test_per_market_cap_survives_restart_and_legacy_fills():
+    g = make(max_market_exposure_usd=10)
+    g.place("legacy", 5, 0.5)                            # old-style fill, no market id
+    g.place("yes", 5, 0.5, market_id=7)
+    g.place("yes", 5, 0.5, market_id=7)                  # market 7 now at its $10 cap
+    b2 = PaperBroker(log_path=g.broker.log_path)
+    assert b2.held_markets() == {"7"}
+    g2 = Guard(b2, Limits(max_market_exposure_usd=10))
+    with pytest.raises(Refused, match="per-market"):
+        g2.place("no", 1, 0.5, market_id=7)
+    g2.place("legacy", 5, 0.5, market_id=8)              # token match: $5 + $5 ok
+    with pytest.raises(Refused, match="per-market"):
+        g2.place("legacy", 1, 0.5, market_id=8)
