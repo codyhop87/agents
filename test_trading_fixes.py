@@ -211,3 +211,28 @@ def test_paper_mode_includes_restricted_events_but_live_would_not(env):
     assert len(pm.filter_events_for_trading(events)) == 2
     pm.paper_only = False
     assert [e.id for e in pm.filter_events_for_trading(events)] == [2]
+
+
+def test_market_mapping_skips_closed_and_incomplete_markets(env):
+    from agents.application.executor import Executor
+    pm, _ = env
+    good = {"id": "1", "question": "Q", "endDate": "2027-01-01", "description": "d",
+            "active": True, "closed": False, "funded": True, "rewardsMinSize": 0,
+            "rewardsMaxSpread": 0, "spread": 0.01, "outcomes": '["Yes","No"]',
+            "outcomePrices": '["0.4","0.6"]', "clobTokenIds": '["A","B"]'}
+    raw = {"1": good,
+           "2": {k: v for k, v in good.items() if k != "endDate"} | {"id": "2"},
+           "3": good | {"id": "3", "closed": True}}
+
+    class FakeGamma:
+        def get_market(self, market_id):
+            return raw[market_id]
+
+    class FakeEvent:
+        def json(self):
+            return json.dumps({"metadata": {"markets": "1,2,3"}})
+
+    ex = Executor.__new__(Executor)          # skip LLM / Chroma setup
+    ex.gamma, ex.polymarket = FakeGamma(), pm
+    markets = ex.map_filtered_events_to_markets([(FakeEvent(), 0.1)])
+    assert [m["id"] for m in markets] == [1]

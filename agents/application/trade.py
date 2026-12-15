@@ -34,6 +34,13 @@ class Trader:
             shutil.rmtree("local_db_markets")
         except:
             pass
+        # Chroma caches DB handles per process; after deleting the directories
+        # a retry would otherwise reuse a stale handle ("readonly database").
+        try:
+            from chromadb.api.client import SharedSystemClient
+            SharedSystemClient.clear_system_cache()
+        except Exception:
+            pass
 
     def one_best_trade(self, attempts: int = 3, delay: float = 5.0):
         """

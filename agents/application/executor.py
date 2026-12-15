@@ -146,7 +146,14 @@ class Executor:
             market_ids = data["metadata"]["markets"].split(",")
             for market_id in market_ids:
                 market_data = self.gamma.get_market(market_id)
-                formatted_market_data = self.polymarket.map_api_to_market(market_data)
+                if market_data.get("closed") or not market_data.get("active", True):
+                    continue  # can't trade a closed market
+                try:
+                    formatted_market_data = self.polymarket.map_api_to_market(market_data)
+                except (KeyError, TypeError, ValueError) as e:
+                    # e.g. no endDate / clobTokenIds yet: skip, don't abort the run
+                    print(f"skipping market {market_id}: missing/invalid {e}")
+                    continue
                 markets.append(formatted_market_data)
         return markets
 
