@@ -140,7 +140,7 @@ async def same_origin_only(request: Request, call_next):
 
 @app.get("/")
 def index():
-    return FileResponse(HTML)
+    return FileResponse(HTML, headers={"Cache-Control": "no-cache"})   # always show the latest version
 
 
 @app.get("/api/state")

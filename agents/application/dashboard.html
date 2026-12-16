@@ -101,45 +101,46 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
 .empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
 
 /* ---------- the tower ---------- */
-.station { max-width: 1500px; margin: 0 auto; display: grid; gap: 14px 22px; grid-template-columns: minmax(0, 1fr) 372px; align-items: start;
-  grid-template-areas: "top top" "tower side"; }
-@media (max-width: 1080px) { .station { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "tower" "side"; } }
-.topbar { grid-area: top; padding: 12px 18px 0; }
-.sign { display: flex; align-items: center; gap: 12px 26px; flex-wrap: wrap; }
-.brand { font: 500 26px/1 var(--sign); letter-spacing: -.01em; }
-.brand-sub { display: flex; gap: 12px; align-items: center; margin-top: 6px; font: 13px var(--text); color: var(--text-secondary); letter-spacing: 0; }
+.station { position: relative; }
+.plaque { position: absolute; top: 0; left: 0; z-index: 3; padding: 11px 16px 12px; background: rgba(24, 19, 36, .88); border-left: 3px solid var(--brass); border-radius: 2px; }
+.brand { font: 500 23px/1 var(--sign); letter-spacing: -.01em; }
+.brand-sub { margin-top: 7px; font-size: 13px; color: var(--text-secondary); } .brand-sub b { color: var(--text-primary); font-weight: 500; }
 .online { display: inline-flex; align-items: center; gap: 6px; color: var(--up-text); font-weight: 600; }
 .online::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .online.halted { color: var(--down-text); }
-.stats { display: flex; gap: 8px 24px; flex-wrap: wrap; margin-left: auto; }
-.stat small { display: block; font-size: 12px; color: var(--text-secondary); }
-.stat b { font: 500 18px/1.2 var(--sign); font-variant-numeric: tabular-nums; }
-.actions { display: flex; gap: 8px; }
-.nav { display: flex; flex-wrap: wrap; margin: 10px -10px 0; border-top: 1px solid var(--line); }
+.tools { position: absolute; top: 0; right: 0; z-index: 3; display: grid; gap: 6px; width: 108px; }
+.tools .btn { background: rgba(24, 19, 36, .88); border-color: transparent; } .tools .btn:hover, .tools .btn[aria-expanded="true"] { border-color: var(--brass); }
+.tools .btn.primary { background: var(--brass); } .tools .btn.danger { border-color: #a8434a; }
+.drawer { position: absolute; top: 122px; left: 0; z-index: 4; width: 318px; max-height: calc(100vh - 154px); overflow: auto; }
+.nav { display: flex; flex-wrap: wrap; width: 100%; margin: 0 -10px -8px; border-top: 1px solid var(--line); }
 .nav button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 12px; color: var(--text-secondary); }
 .nav button:hover { color: var(--text-primary); border-bottom-color: var(--brass); background: none; }
-.help-text { max-width: 92ch; margin: 0; padding: 4px 2px 14px; color: var(--text-secondary); line-height: 1.55; } .help-text b { color: var(--text-primary); font-weight: 600; }
+.help-text { padding: 16px 18px; line-height: 1.55; color: var(--text-secondary); } .help-text b { color: var(--text-primary); font-weight: 600; } .help-text p { margin: 0 0 10px; }
 
-.map-wrap { grid-area: tower; position: relative; }
-/* street and earth run the full width of the window, behind everything on this page */
-.map-wrap::before { content: ""; position: absolute; left: -100vw; right: -100vw; top: 82.07%; height: 200vh; z-index: -1;
-  background: linear-gradient(#57506a 0 6px, #2b2636 6px 26px, #221b24 26px, #17121a 60%); }
-.viz-root:has(#station:not([hidden])) { overflow: clip; }
-.map { position: relative; }
-.map canvas { display: block; width: 100%; aspect-ratio: 340 / 290; image-rendering: pixelated; }
+.map-wrap { position: relative; }
+.map { position: relative; margin: 0 auto; width: min(100%, max(560px, calc((100vh - 30px) * 340 / 376))); }
+.map canvas { display: block; width: 100%; aspect-ratio: 340 / 376; image-rendering: pixelated; }
 .room { position: absolute; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; text-align: left; line-height: 1; }
 .room:hover { background: none; }
 .room-head { position: absolute; left: 0; right: 0; top: 0; height: 14.58%; display: flex; align-items: center; gap: 8px; padding: 0 6px; white-space: nowrap; overflow: hidden; }
 .room .tag { font: 500 clamp(9px, 1vw, 13.5px)/1 var(--sign); color: #fff3dc; flex: none; }
-.room .pill { margin-left: auto; font: 500 clamp(9px, .9vw, 12.5px)/1 var(--text); color: var(--c); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.room .tag::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .5em; border-radius: 50%; background: #4a3f52; vertical-align: .08em; }
+.room.lit .tag::before { background: #ffd56f; box-shadow: 0 0 8px 2px rgba(255, 200, 90, .75); }
+.room .pill { visibility: hidden; margin-left: auto; font: 500 clamp(9px, .9vw, 12.5px)/1 var(--text); color: var(--c); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .room::after { content: ""; position: absolute; inset: 14.58% 0 0; border: 2px solid transparent; }
 .room:hover::after, .room:focus-visible::after { border-color: var(--brass); } .room:focus-visible { outline: none; }
-.room.alert::after { border-color: #ff6f61; animation: alert 1.4s ease-in-out infinite; }
+.room:hover .pill, .room:focus-visible .pill, .room.alert .pill { visibility: visible; }
+.room.alert .tag::before { background: #ff5a4d; box-shadow: 0 0 9px 2px rgba(255, 80, 60, .8); } .room.alert .pill { color: #ffb0a6; }
+.room.alert::after { border-color: #ff5a4d; animation: alert 1.4s ease-in-out infinite; }
 @keyframes alert { 50% { border-color: transparent; } }
+.page-head.alert { border-top-color: #ff5a4d; } .page-head.alert .doing { color: #ffb0a6; font-weight: 600; }
+@media (max-width: 1080px) {
+  .station { display: grid; gap: 10px; } .plaque, .tools, .drawer { position: static; width: auto; max-height: none; } .tools { display: flex; flex-wrap: wrap; }
+  .map { width: min(100%, 720px); }
+}
 @media (max-width: 760px) { .room .pill { display: none; } .room .tag { font-size: 8px; } .room-head { padding: 0 3px; } }
 
 /* lobby directory: a felt letterboard */
-.side { grid-area: side; display: grid; gap: 14px; }
 .board { background: repeating-linear-gradient(#1b1724 0 3px, #211c2c 3px 5px); padding: 14px 8px 8px; }
 .board h2, .wire h2 { padding: 0 10px 8px; display: flex; align-items: baseline; }
 .count { margin-left: auto; font: 13px var(--text); color: var(--text-secondary); }
@@ -152,7 +153,7 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
 .crew-name small { font: 12.5px var(--text); color: var(--c); overflow: hidden; text-overflow: ellipsis; }
 .crew-line { display: block; font-size: 12.5px; line-height: 1.35; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wire { padding: 14px 8px 8px; }
-.msgs { padding: 0 10px 6px; display: grid; gap: 12px; max-height: 290px; overflow: auto; }
+.msgs { padding: 0 10px 6px; display: grid; gap: 12px; }
 .msg { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 10px; }
 .msg .avatar { width: 24px; height: 24px; grid-row: span 2; }
 .msg .who { font: 500 13.5px var(--sign); color: var(--c); } .msg .who time { font: 12px var(--text); color: var(--text-secondary); margin-left: 8px; }
@@ -188,7 +189,7 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
   .room-body { grid-template-columns: minmax(0, 1fr); } .scene-box { margin: 0 auto; }
   .switcher { width: auto; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .switcher .floor { border: 0; align-items: start; }
 }
-@media (max-width: 760px) { .spot span { display: none; } .spot { border-color: rgba(255,233,192,.5); } .spot-list { display: flex; } .page-head .doing { margin-left: 0; } .stats { margin-left: 0; } }
+@media (max-width: 760px) { .spot span { display: none; } .spot { border-color: rgba(255,233,192,.5); } .spot-list { display: flex; } .page-head .doing { margin-left: 0; } }
 
 .thing-body { padding: 24px; border-top-color: var(--c); min-height: 240px; }
 .thing-body h4 { font: 500 15px var(--sign); margin: 22px 0 8px; } .thing-body .delta { margin-bottom: 18px; }
@@ -212,55 +213,31 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
 <div class="viz-root">
   <canvas id="city" aria-hidden="true"></canvas>
   <main class="station" id="station">
-    <section class="panel topbar" aria-label="Status">
-      <div class="sign">
-        <div><div class="brand">The Paper Desk</div>
-          <div class="brand-sub"><span class="online" id="st-online">Open</span><span>Paper only, no real orders</span></div></div>
-        <div class="stats">
-          <div class="stat"><small>Equity</small><b id="st-equity">–</b></div>
-          <div class="stat"><small>P&amp;L</small><b id="st-pnl">–</b></div>
-          <div class="stat"><small>Cash</small><b id="st-cash">–</b></div>
-          <div class="stat"><small>Trades today</small><b id="st-trades">–</b></div>
-          <div class="stat"><small>Exposure</small><b id="st-exposure">–</b></div>
-          <div class="stat"><small>Next run</small><b id="st-next">–</b></div>
-        </div>
-        <div class="actions"><button class="btn primary" id="st-open">Full dashboard</button>
-        <button class="btn danger" id="st-kill">Halt</button></div>
-      </div>
-      <nav class="nav" aria-label="Sections">
-        <button data-go="sec-overview">Overview</button>
-        <button data-go="sec-positions">Positions</button>
-        <button data-go="sec-decisions">Decisions</button>
-        <button data-go="sec-trades">Trades</button>
-        <button data-go="sec-guardrails">Guardrails</button>
-        <button id="help-btn" aria-expanded="false" aria-controls="help-text">How it works</button>
-      </nav>
-    <p class="help-text" id="help-text" hidden>
-      Each room is one part of your paper-trading agent, and each crew member is the job it does.
-      Every two hours <b>Dispatch</b> starts a run: <b>Scout</b> searches Polymarket for the current topic,
-      <b>Oracle</b> (the LLM) estimates a probability, <b>Warden</b> enforces your limits, and <b>Broker</b> fills the paper order.
-      <b>Sentry</b> applies stop-loss and take-profit, <b>Clerk</b> settles resolved markets and keeps the logs, and
-      <b>Keeper</b> holds the cash. Click a room to step inside, then click anything in it to see just that. Press Escape to step back out.
-      <b>Lights:</b> a bright room had work in the latest run; a dim one was quiet; halting trading turns the whole building dark.
-      <b>Sky:</b> it follows your clock. It's clear while your account is above its starting balance, cloudy close to it, and raining below it.
-      Nothing here trades real money.
-    </p>
+    <section class="plaque" aria-label="Status">
+      <div class="brand">The Paper Desk</div>
+      <div class="brand-sub"><span class="online" id="st-online">Open</span><br>Next run <b id="st-next">–</b><br>Paper only, no real orders</div>
     </section>
-
-    <section class="map-wrap" aria-label="The building. Each room is one part of the trading agent.">
-      <div class="map" id="map"><canvas id="tower" width="340" height="290" aria-hidden="true"></canvas></div>
-    </section>
-
-    <div class="side">
-      <aside class="panel board" aria-label="Crew directory">
-        <h2>Directory</h2>
-        <ul class="crew-list" id="crew-list"></ul>
-      </aside>
-      <aside class="panel wire" aria-label="The agent's latest decisions">
-        <h2>On the wire <span class="count" id="comms-count"></span></h2>
-        <ul class="msgs" id="msgs"></ul>
-      </aside>
+    <div class="tools">
+      <button class="btn primary" id="st-open">Dashboard</button>
+      <button class="btn" data-drawer="crew-drawer" aria-expanded="false" aria-controls="crew-drawer">Crew</button>
+      <button class="btn" data-drawer="news-drawer" aria-expanded="false" aria-controls="news-drawer">News</button>
+      <button class="btn" data-drawer="help-drawer" aria-expanded="false" aria-controls="help-drawer">Help</button>
+      <button class="btn danger" id="st-kill">Halt</button>
     </div>
+    <aside class="panel board drawer" id="crew-drawer" aria-label="Crew directory" hidden><h2>Directory</h2><ul class="crew-list" id="crew-list"></ul></aside>
+    <aside class="panel wire drawer" id="news-drawer" aria-label="The agent's latest decisions" hidden><h2>On the wire <span class="count" id="comms-count"></span></h2><ul class="msgs" id="msgs"></ul></aside>
+    <aside class="panel help-text drawer" id="help-drawer" aria-label="How it works" hidden>
+      <p>Each room is one part of your paper-trading agent. Every two hours <b>Dispatch</b> starts a run: <b>Scout</b> searches Polymarket, <b>Oracle</b> (the AI) estimates a probability, <b>Warden</b> enforces your limits and <b>Broker</b> fills the paper order. <b>Sentry</b> applies stop-loss and take-profit, <b>Clerk</b> keeps the logs and <b>Keeper</b> holds the cash.</p>
+      <p>Click a room to step inside, then click anything in it. Escape steps back out.</p>
+      <p><b>Lights:</b> a bright room had work in the latest run. The whole tower goes dark when trading is halted.</p>
+      <p><b>Alarms:</b> a room flashes red when something in it needs attention, and burns when it's serious. Point at the room to see why.</p>
+      <p><b>Dungeon:</b> each position has its own trader. One who is down 5% or more is sent below to mop. At 20% they break rocks, and at 40% they go in the stocks. They get out when the price recovers, or 7 days after a losing trade closes.</p>
+      <p><b>Sky:</b> it follows your clock. It's clear while your account is above its start, cloudy close to it, and raining below it.</p>
+      <button class="btn" id="drill">Try a 20-second drill</button>
+    </aside>
+    <section class="map-wrap" aria-label="The building. Each room is one part of the trading agent.">
+      <div class="map" id="map"><canvas id="tower" width="340" height="376" role="img"></canvas></div>
+    </section>
   </main>
 
   <main class="room-page" id="room-page" hidden>
@@ -295,6 +272,13 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
     <span class="label" id="updated"></span>
     <button id="refresh">Refresh</button>
     <button id="kill"></button>
+    <nav class="nav" aria-label="Sections">
+      <button data-go="sec-overview">Overview</button>
+      <button data-go="sec-positions">Positions</button>
+      <button data-go="sec-decisions">Decisions</button>
+      <button data-go="sec-trades">Trades</button>
+      <button data-go="sec-guardrails">Guardrails</button>
+    </nav>
   </header>
 
   <div class="grid top" id="sec-overview">
@@ -697,7 +681,7 @@ const GLYPHS = {
   "%": "100001010100001", ":": "000010000010000", "+": "000010111010000", "-": "000000111000000",
   "/": "001001010100100", "A": "010101111101101", "M": "101111111101101", "P": "110101110100100",
   "H": "101101111101101", "L": "100100100100111", "T": "111010010010010", "E": "111100110100111",
-  "D": "110101101101110", "Z": "111001010100111", "O": "111101101101111", "U": "101101101101111", "B": "110101110101110", "I": "111010010010111", "R": "110101110101101", "F": "111100110100100",
+  "D": "110101101101110", "Z": "111001010100111", "O": "111101101101111", "U": "101101101101111", "B": "110101110101110", "Y": "101101010010010", "!": "010010010000010", "I": "111010010010111", "R": "110101110101101", "F": "111100110100100",
   "N": "110101101101101", "S": "011100010001110", " ": "000000000000000",
 };
 function ptext(c, str, x, y, col, s = 1) {
@@ -723,7 +707,45 @@ function line(c, x0, y0, x1, y1, col) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0;
   for (let i = 0; i <= n; i++) R(c, x0 + (x1 - x0) * i / (n || 1), y0 + (y1 - y0) * i / (n || 1), 1, 1, col);
 }
-const HAIR = ["#2b1d14", "#e8c26a", "#7a3b1f", "#141414", "#c94f2c", "#d9d9d9", "#5a3a22", "#3b2a5a", "#a0522d"];
+const HAIR = ["#2b1d14", "#e8c26a", "#7a3b1f", "#141414", "#c94f2c", "#d9d9d9", "#5a3a22", "#3b2a5a", "#a0522d", "#6f6a66"];
+
+/* every market the agent has bought gets its own trader, numbered in the order they were hired */
+const NAMES = ["Milo", "Juno", "Otis", "Wren", "Felix", "Pearl", "Gus", "Ivy", "Hank", "Dot", "Rufus", "Nell", "Barney", "Lola", "Walt", "Tess", "Ozzy", "Fern", "Clyde", "Mabel", "Duke", "Opal", "Ned", "Ruby", "Archie", "Hazel", "Boris", "Zelda", "Monty", "Iris"];
+let staffOf = null, staff = null;
+function trader(token) {
+  if (staffOf !== data) { staffOf = data; staff = new Map(); [...data.trades].reverse().forEach(r => { if (r.side === "BUY" && !staff.has(r.token)) staff.set(r.token, staff.size); }); }
+  const i = staff.get(token) ?? 0, n = Math.floor(i / NAMES.length);
+  return {name: NAMES[i % NAMES.length] + (n ? " " + (n + 1) : ""), hair: HAIR[(i * 4 + 2) % 9], gear: ["", "glasses", "hat", "", "beard", "cap"][i % 6], suit: mix("#86cc72", "#23313a", (i % 3) * .2)};
+}
+let drillUntil = 0;
+const BAD = [.05, .2, .4], SENTENCE = ["", "Mopping the floor", "Breaking rocks", "In the stocks"];
+/* traders whose trade is down 5% or more: open now, or closed at a loss in the last 7 days */
+function prisoners() {
+  const out = [], add = (p) => { p.level = BAD.filter(b => p.loss >= b).length; if (p.level) out.push(p); };
+  data.positions.forEach(p => { if (p.pnl != null && p.cost) add({...trader(p.token), id: "cell-" + p.token.slice(0, 16), token: p.token, open: true, q: p.question, outcome: p.outcome, pnl: p.pnl, loss: -p.pnl / p.cost}); });
+  data.trades.forEach((r, i) => { if ((r.side === "SELL" || r.side === "SETTLE") && r.cost && r.pnl != null && Date.now() / 1000 - r.ts < 7 * 86400) add({...trader(r.token), id: `cell-${r.token.slice(0, 16)}-${Math.round(r.ts)}`, token: r.token, open: false, ts: r.ts, q: r.question, outcome: r.outcome, pnl: r.pnl, loss: -r.pnl / r.cost}); });
+  if (Date.now() < drillUntil) [.46, .27, .08].forEach((loss, i) => add({name: ["Drill A", "Drill B", "Drill C"][i], hair: HAIR[i + 1], gear: "", suit: "#86cc72", id: "cell-drill" + i, token: "", open: false, drill: true, ts: Date.now() / 1000, q: "Pretend trade for the drill", pnl: -5 * loss, loss}));
+  return out.sort((a, b) => b.loss - a.loss);
+}
+/* problems by room: level 1 sounds the alarm, level 2 sets the room on fire */
+const STAGE_ROOM = {maintain: "exits", start: "scout", events: "scout", markets: "scout", llm: "oracle", parse: "oracle", order: "trading"};
+function findTrouble(S) {
+  const out = {}, now = Date.now() / 1000, flag = (id, level, why) => { if (!out[id] || out[id].level < level) out[id] = {level, why}; };
+  // errors since the last run that worked; a later success clears them
+  const worked = S.D.findIndex(d => ["filled", "skipped", "refused"].includes(d.status)), recent = worked < 0 ? S.D : S.D.slice(0, worked), errors = recent.filter(d => d.status === "error");
+  errors.forEach(d => flag(STAGE_ROOM[d.stage] || "mission", errors.filter(e => e.stage === d.stage).length >= 3 ? 2 : 1, `Failed here ${ago(d.ts)}: ${short(d.error || "unknown error", 70)}`));
+  const quit = recent.find(d => d.status === "gave_up"); if (quit) { const at = errors.find(d => d.ts <= quit.ts); flag((at && STAGE_ROOM[at.stage]) || "mission", 2, `The run gave up ${ago(quit.ts)}: ${short(quit.reason || "", 70)}`); }
+  // no run for far too long. Nights don't count: runs stop from midnight to 8
+  const last = S.D[0] && S.D[0].ts;
+  if (last && data.schedule.installed && !S.halted) { const h = new Date().getHours(), gap = (now - last) / 3600; if (gap > 26) flag("mission", 2, `No run for ${Math.round(gap)} hours`); else if (h >= 13 && gap > 5) flag("mission", 1, `No run for ${Math.round(gap)} hours`); }
+  if (data.remote && data.remote.error) flag("mission", 1, "Can't reach GitHub, showing older trades");
+  if (data.positions.some(p => p.price == null)) flag("trading", 1, "Some positions have no price right now");
+  if (S.near && S.near.k >= 1) flag("exits", 2, `“${short(S.near.p.question, 40)}” is past its stop-loss`); else if (S.alert) flag("exits", 1, `“${short(S.near.p.question, 40)}” is close to its stop-loss`);
+  const lost = S.L.realized_loss_today / S.L.max_daily_loss_usd; if (lost >= 1) flag("risk", 2, "Daily loss limit reached, no more buys today"); else if (lost >= .8) flag("risk", 1, "Close to the daily loss limit");
+  if (S.D.some(d => d.status === "corrupt")) flag("archive", 1, "Part of the log can't be read");
+  if (Date.now() < drillUntil) { flag("oracle", 2, "Drill: the room is on fire"); flag("mission", 1, "Drill: alarm test"); }
+  return out;
+}
 
 /* --- live state derived from /api/state --- */
 function stationState() {
@@ -734,7 +756,7 @@ function stationState() {
   const first = (f) => D.find(f);
   const exitsAt = (p) => L.stop_loss_pct == null || p.pnl == null || !p.cost ? null : p.pnl / p.cost / -L.stop_loss_pct;   // 1 = stop hit
   const near = data.positions.map(p => ({p, k: exitsAt(p)})).filter(x => x.k != null).sort((a, b) => b.k - a.k)[0];
-  return {
+  const state = {
     s, L, D, pnl, pct: pnl == null ? 0 : pnl / data.starting_cash * 100,
     halted: !!L.kill_switch,
     topic: first(d => d.topic)?.topic || "—",
@@ -748,8 +770,10 @@ function stationState() {
     refusedToday: D.filter(d => d.status === "refused" && d.ts >= t0).length,
     estimatesToday: D.filter(d => d.llm_price != null && d.ts >= t0).length,
     near, alert: !!near && near.k >= 0.7,
-    next: nextRun(data.schedule),
+    next: nextRun(data.schedule), jail: prisoners(),
   };
+  state.trouble = findTrouble(state);
+  return state;
 }
 
 /* --- the rooms --- */
@@ -803,6 +827,11 @@ const ROOMS = [
    line: (S) => S.halted ? "Asleep: trading halted" : S.alert ? `Alert: “${short(S.near.p.question, 30)}” is close to its stop-loss` : `Watching ${S.s.open_positions} positions · stop −${Math.round((S.L.stop_loss_pct ?? 0) * 100)}% · take-profit ${S.L.take_profit_price ?? "off"}`,
    rows: (S) => [["Stop-loss", S.L.stop_loss_pct == null ? "off" : `−${Math.round(S.L.stop_loss_pct * 100)}%`], ["Take-profit", S.L.take_profit_price == null ? "off" : cents(S.L.take_profit_price)],
                  ["Watching", `${S.s.open_positions} positions`], ["Closest to stop", S.near ? `${Math.round(Math.max(0, S.near.k) * 100)}% of the way` : "–"]]},
+  {id: "dungeon", name: "The Dungeon", crew: "Jailer", role: "Bad trades", color: "#e0b27a", floor: ["#332e36", "#3a343d"], wall: "#29242d", paper: ["#3b3540", "#48414d"], gear: "hood",
+   info: "Every position has its own trader. When a trade is down 5% or more, its trader is brought down here. They go free when the price recovers, or 7 days after a losing trade closes.",
+   pill: (S) => S.jail.length ? `${S.jail.length} locked up` : "empty",
+   line: (S) => S.jail.length ? `Holding ${S.jail.slice(0, 3).map(p => p.name).join(", ")}${S.jail.length > 3 ? ` and ${S.jail.length - 3} more` : ""}` : "No bad trades, so nobody to guard",
+   rows: (S) => [["Locked up", String(S.jail.length)], ["Their losses", signed(S.jail.reduce((a, p) => a + p.pnl, 0))], ["Worst trade", S.jail[0] ? `−${Math.round(S.jail[0].loss * 100)}%` : "none"]]},
 ];
 const ROOM = Object.fromEntries(ROOMS.map(r => [r.id, r]));
 let frame = 0, S = null;
@@ -830,7 +859,7 @@ function paintSky(c, w, h, horizon, scale) {
   if (k.night > .3 && !wet) for (let i = 0; i < w / 5; i++) R(c, rnd(i) * w, rnd(i + 900) * horizon * .62, 1, 1, mix(tone(k.c[0]), "#fff4d8", (.35 + .6 * rnd(i + 50)) * k.night));
   if (!wet && scale > 1) {
     const nightish = k.h < 6.5 || k.h >= 17.5, p = nightish ? ((k.h + 24 - 17.5) % 24) / 13 : (k.h - 6.5) / 11;
-    const x = w * (.63 + .06 * p), y = horizon * (.36 - .14 * Math.sin(Math.PI * p)),   // rises in the gap beside the building
+    const x = w * (.76 + .07 * p), y = horizon * (.34 - .14 * Math.sin(Math.PI * p)),   // rises in the gap beside the building
       r = Math.round(9 * scale);
     if (nightish) { circle(c, x | 0, y | 0, r, "#f7ecd0", true); circle(c, (x + r * .3) | 0, (y - r * .2) | 0, Math.max(1, r * .25 | 0), "#ddcda9", true); circle(c, (x - r * .4) | 0, (y + r * .35) | 0, Math.max(1, r * .18 | 0), "#ddcda9", true); }
     else circle(c, x | 0, y | 0, r, "#ffe7ad", true);
@@ -842,22 +871,43 @@ function paintSky(c, w, h, horizon, scale) {
       const u = i + L * 331, W = Math.max(4, Math.round((bw * (.6 + rnd(u) * .9)) * scale)), H = Math.round(horizon * tall * (.45 + rnd(u + 70) * 1.15) + h - horizon), y = h - H;
       R(c, x, y, W, H, col); const top = rnd(u + 33);
       if (top > .72) R(c, x + W / 2, y - 7 * scale, 1, 7 * scale, col); else if (top > .5) R(c, x + W * .25, y - 3 * scale, W * .5, 3 * scale, col); else if (top > .4 && W > 8) { R(c, x + 2, y - 4, 4, 3, col); R(c, x + 3, y - 1, 1, 1, col); }
-      if (k.night > .15) for (let wy = y + 3; wy < h - 2; wy += 4) for (let wx = x + 2; wx < x + W - 2; wx += 3) { const q = rnd(wx * 3.1 + wy * 7.7 + L); if (q < (.1 + .1 * L) * k.night + .03) R(c, wx, wy, 1, 2, mix(lit[(q * 997 | 0) % 4], col, .2 + .25 * (2 - L) / 2)); }
+      if (k.night > .15) for (let wy = y + 3; wy < h - 2; wy += 4) for (let wx = x + 2; wx < x + W - 2; wx += 3) { const q = rnd(wx * 3.1 + wy * 7.7 + L); if (q < (.17 + .13 * L) * k.night + .03) R(c, wx, wy, L === 2 ? 2 : 1, 2, mix(lit[(q * 997 | 0) % 4], col, .06 + .2 * (2 - L) / 2)); }
+      if (scale > 1 && L === 1 && (i === 2 || i === 9)) {                    // two landmarks: a stepped spire and a clock tower
+        const m = x + W / 2 | 0, top = y - horizon * .2 | 0; [[22, 0], [16, .3], [10, .6], [5, .82]].forEach(([sw, f]) => R(c, m - sw / 2, top + (h - top) * (1 - f) * .0 + (y - top) * (1 - f), sw, h, col)); R(c, m, top - 12, 1, 14, col); R(c, m, top - 13, 1, 1, "#ff6f61");
+        if (i === 9) { circle(c, m, top + 14, 4, mix("#ffe7ad", col, .15 + .4 * (1 - k.night)), true); R(c, m, top + 11, 1, 4, col); R(c, m, top + 14, 3, 1, col); }
+        if (k.night > .15) for (let wy = top + 24; wy < h - 4; wy += 4) for (const dx of [-3, 0, 3]) if (rnd(wy + dx) < .6 * k.night) R(c, m + dx, wy, 1, 2, mix("#ffd98c", col, .1)); }
       x += W + (rnd(u + 5) > .7 ? 2 : 0);
     }
   });
 }
 const cloud = (c, x, y, s, col) => { R(c, x, y, 34 * s, 3 * s, col); R(c, x + 5 * s, y - 3 * s, 20 * s, 3 * s, col); R(c, x + 11 * s, y - 5 * s, 9 * s, 2 * s, col); R(c, x - 6 * s, y + 2 * s, 30 * s, 2 * s, col); };
 let cityKey = "", cityStill = document.createElement("canvas"), mini = document.createElement("canvas");
+/* what's under the street: pavement, then soil that darkens with depth */
+function paintEarth(c, w, h, g) {
+  for (let y = g; y < h; y++) R(c, 0, y, w, 1, mix("#4b3630", "#17121a", Math.min(1, Math.floor((y - g) / 9) * 9 / 110)));
+  for (let i = 0; i < w * (h - g) / 150; i++) { const x = rnd(i) * w, y = g + 8 + rnd(i + 500) * (h - g), q = rnd(i + 50); R(c, x, y, 2 + q * 5, 1 + q * 2, q > .5 ? "rgba(255,225,190,.07)" : "rgba(0,0,0,.22)"); }
+  for (let i = 0; i < w / 60; i++) { const x = i * 60 + rnd(i) * 40, y = g + 24 + rnd(i + 8) * Math.max(10, h - g - 40); if (rnd(i + 3) > .5) { R(c, x, y, 9, 2, "#b9a98c"); R(c, x - 1, y - 1, 2, 4, "#b9a98c"); R(c, x + 8, y - 1, 2, 4, "#b9a98c"); } else { R(c, x, y, 6, 5, "#b9a98c"); R(c, x + 1, y + 5, 4, 1, "#b9a98c"); R(c, x + 1, y + 2, 1, 1, "#2a2028"); R(c, x + 4, y + 2, 1, 1, "#2a2028"); } }
+  R(c, 0, g, w, 2, "#8a8199"); R(c, 0, g + 2, w, 4, "#3a3542"); R(c, 0, g + 6, w, 1, "#241e29");
+}
+let ground = 0;
 function drawCity() {
-  const cv = $("city"), w = Math.ceil(innerWidth / 3), h = Math.ceil(innerHeight / 3), sky = weather(), key = [w, h, sky, Math.floor(Date.now() / 120000)].join();
+  const cv = $("city"), home = route.page === "station" && !$("station").hidden, root = cv.parentElement, box = home ? $("tower").getBoundingClientRect() : null;
+  const w = Math.ceil(root.clientWidth / 3), tall = home ? root.offsetHeight : innerHeight, h = Math.ceil(tall / 3), sky = weather(); ground = home ? Math.round((box.top + scrollY + box.height * (ROOF + 4 * STOREY) / TH) / 3) : 0;
+  const key = [w, h, ground, sky, Math.floor(Date.now() / 120000)].join();
   if (key !== cityKey) {                                     // the still parts change every 2 minutes at most
     cityKey = key; cv.width = cityStill.width = w; cv.height = cityStill.height = h; mini.width = 300; mini.height = 60;
-    paintSky(cityStill.getContext("2d"), w, h, h * .96, 1.25); paintSky(mini.getContext("2d"), 300, 60, 56, .55);
+    cv.style.cssText = home ? `position:absolute;height:${tall}px` : "";
+    const k = cityStill.getContext("2d"); paintSky(k, w, ground || h, ground || h * .96, 1.25); if (ground) paintEarth(k, w, h, ground); paintSky(mini.getContext("2d"), 300, 60, 56, .55);
   }
   const c = cv.getContext("2d"), t = frame; c.drawImage(cityStill, 0, 0);
   if (sky !== "clear") { const col = sky === "rain" ? "rgba(60,58,78,.6)" : "rgba(225,215,225,.2)"; for (let i = 0; i < 6; i++) cloud(c, ((rnd(i) * w + t * (.15 + .1 * (i % 3))) % (w + 90)) - 50, h * (.07 + .06 * i), 1.6 + rnd(i + 4), col); }
-  if (sky === "rain") { c.fillStyle = "rgba(190,205,230,.42)"; for (let i = 0; i < w * h / 420; i++) c.fillRect((rnd(i) * (w + 40) - t * 2) % w, (rnd(i + 400) * h + t * 13) % h, 1, 4); }
+  if (sky === "rain") { c.fillStyle = "rgba(190,205,230,.42)"; for (let i = 0; i < w * h / 420; i++) c.fillRect((rnd(i) * (w + 40) - t * 2) % w, (rnd(i + 400) * h + t * 13) % (ground || h), 1, 4); }
+  if (ground) {                                               // street life: lamps, trees and traffic behind the building
+    const g = ground, night = skyNow().night;
+    for (let x = 18; x < w; x += 46) { R(c, x + 22, g - 9, 2, 9, "#4d3324"); circle(c, x + 23, g - 13, 5, mix("#4f8f5c", "#1a2430", night * .7), true); R(c, x, g - 24, 1, 24, "#1d1826"); R(c, x - 2, g - 25, 6, 1, "#1d1826");
+      if (night > .2) { R(c, x - 1, g - 24, 4, 2, "#fff0c4"); c.globalCompositeOperation = "lighter"; for (let j = 0; j < 11; j++) { c.fillStyle = `rgba(255,200,110,${.11 * night * (1 - j / 14)})`; c.fillRect(x - 2 - j * .8, g - 22 + j * 2, 6 + j * 1.6, 2); } c.globalCompositeOperation = "source-over"; } }
+    if (!REDUCED) [["#b8505c", 3, 0], ["#e8b765", -2.2, 190], ["#74a0c9", 2.1, 330]].forEach(([col, v, at]) => { const span = w + 80, x = (((t * v + at) % span) + span) % span - 40, f = v > 0; R(c, x, g - 6, 20, 4, col); R(c, x + (f ? 4 : 6), g - 9, 10, 3, mix(col, "#1a1424", .35)); R(c, x + 3, g - 3, 4, 3, "#15111c"); R(c, x + 13, g - 3, 4, 3, "#15111c"); if (night > .2) { R(c, f ? x + 20 : x - 10, g - 6, 10, 2, "rgba(255,236,170,.5)"); R(c, f ? x - 1 : x + 20, g - 6, 1, 2, "#ff5a4d"); } });
+  }
   if (t % 80 > 50 && skyNow().night > .5 && !REDUCED) { const x = (t % 80 - 50) / 30 * w; R(c, x, h * .13, 2, 1, t % 2 ? "#ff8a7a" : "#fff0c4"); }   // a plane
 }
 /* the same view through a window */
@@ -868,10 +918,10 @@ function cityWindow(c, x, y, w, h, t, at = 0) {
 }
 
 /* ---------- the tower: one cutaway picture, 340 x 290 pixels ---------- */
-const TW = 340, TH = 290, ROOF = 46, STOREY = 48, SLAB = 7, FH = 41, FW = 126, WIDE = 272;
-const FLOORS = [["PH", ["command"]], ["3", ["scout", "oracle"]], ["2", ["risk", "mission"]], ["1", ["trading", "exits"]], ["B", ["archive", "vault"]]];
-const PLACE = {};
-FLOORS.forEach(([no, ids], f) => ids.forEach((id, i) => PLACE[id] = {no, f, x: i ? 180 : 34, y: ROOF + f * STOREY, w: ids.length === 1 ? WIDE : FW}));
+const TW = 340, TH = 376, BASE = 290, DEEP = 322, ROOF = 46, STOREY = 48, SLAB = 7, FH = 41, FW = 126, WIDE = 272;
+const FLOORS = [["PH", ["command"]], ["3", ["scout", "oracle"]], ["2", ["risk", "mission"]], ["1", ["trading", "exits"]], ["B", ["archive", "vault"]], ["D", ["dungeon"]]];
+const PLACE = {dungeon: {no: "D", f: 5, x: 60, y: DEEP, w: 220}};
+FLOORS.slice(0, 5).forEach(([no, ids], f) => ids.forEach((id, i) => PLACE[id] = {no, f, x: i ? 180 : 34, y: ROOF + f * STOREY, w: ids.length === 1 ? WIDE : FW}));
 /* people seen from the side; y is the floor */
 function side(c, x, y, r, pose, t, dir = 1, suit = r.color, hair = HAIR[ROOMS.indexOf(r)], gear = r.gear) {
   const P = (dx, dy, w, h, col) => R(c, dir > 0 ? x + dx : x + 8 - dx - w, y + dy, w, h, col), skin = "#f0c09a", dark = mix(suit, "#1a1424", .4), step = t % 2;
@@ -884,6 +934,8 @@ function side(c, x, y, r, pose, t, dir = 1, suit = r.color, hair = HAIR[ROOMS.in
   if (gear === "cap") { P(1 + k, h - 2, 6, 2, "#3a1d25"); P(6 + k, h - 1, 3, 1, "#3a1d25"); }
   if (gear === "glasses") P(4 + k, h + 2, 3, 1, "#1a1424"); if (gear === "headset") { P(3 + k, h - 2, 2, 5, "#1a1424"); P(5 + k, h + 4, 2, 1, "#1a1424"); }
   if (gear === "hat") { P(0 + k, h - 1, 8, 1, "#4b3423"); P(2 + k, h - 4, 5, 3, "#4b3423"); } if (gear === "beard") P(3 + k, h + 4, 4, 2, hair);
+  if (gear === "hood") { P(0 + k, h - 2, 7, 4, "#1a1424"); P(0 + k, h, 3, 7, "#1a1424"); }
+  if (gear === "stripes") for (const j of [1, 3, 5, 7]) P(1, b + j, 6, 1, "#2b2733");
   if (pose === "sleep") { const z = t % 6; ptext(c, "Z", x + 9 + z / 2, y - 24 - z, "#d7cdf0"); }
 }
 function table(c, x, w, col = "#7a4d35") { R(c, x, FH - 12, w, 2, col); R(c, x, FH - 12, w, 1, mix(col, "#ffffff", .25)); R(c, x + 1, FH - 10, 2, 10, mix(col, "#000000", .4)); R(c, x + w - 3, FH - 10, 2, 10, mix(col, "#000000", .4)); }
@@ -891,8 +943,31 @@ function tube(c, x, y, w, h, col) { R(c, x, y, w, h, "#15111c"); R(c, x + 1, y +
 function pend(c, x, len = 6) { R(c, x, 0, 1, len, "#15111c"); R(c, x - 3, len, 7, 2, "#c99a4c"); R(c, x - 2, len + 2, 5, 1, "#ffe7ad"); }
 function pot(c, x) { R(c, x, FH - 5, 6, 5, "#a5563a"); R(c, x + 2, FH - 14, 2, 9, "#4f8f5c"); R(c, x - 1, FH - 12, 3, 5, "#3f7a4d"); R(c, x + 4, FH - 13, 3, 6, "#5fa56b"); }
 const bar01 = (v) => Math.max(0, Math.min(1, v || 0));
+const flick = (n) => REDUCED ? .6 : rnd(n + (frame >> 1) * 7);
+function flames(c, x, w, y, h) {                        // a row of fire standing on y
+  [["#b8321f", 1], ["#ff7a2e", .72], ["#ffd35c", .4]].forEach(([col, k], L) => { for (let i = 0; i < w; i += 2) { const H = Math.max(1, h * k * (.35 + .65 * flick(i + L * 50)) * (.7 + .3 * Math.sin(i * .5 + L))); R(c, x + i, y - H, 2, H, col); } });
+  for (let i = 0; i < w / 14; i++) R(c, x + flick(i + 300) * w, y - h * (.8 + .7 * flick(i + 340)), 1, 1, "#ffd35c");
+}
+function torch(c, x, y) { R(c, x, y, 2, 7, "#7a5230"); R(c, x - 1, y - 1, 4, 2, "#4a3524"); flames(c, x - 1, 4, y - 1, 7); }
+/* punishments, small: x is the left of a 37-pixel cell, y the floor */
+function punish(c, x, y, p, t, r) {
+  const still = REDUCED || S.halted, k = still ? 0 : t, who = (px, pose, dir) => side(c, px, y, r, S.halted ? "sleep" : pose, k, dir, "#ece3cf", p.hair, "stripes");
+  if (p.level === 1) { const m = k % 8 < 4 ? k % 4 : 4 - k % 4; R(c, x + 12, y - 1, 16, 1, "#6f93a8"); who(x + 5, "point", 1); line(c, x + 14, y - 13, x + 16 + m * 2, y - 2, "#b08a5a"); R(c, x + 14 + m * 2, y - 3, 6, 3, "#e8dcc0"); R(c, x + 29, y - 6, 6, 6, "#7d8a94"); R(c, x + 29, y - 6, 6, 1, "#b7c4cc"); }
+  else if (p.level === 2) { const up = k % 6 < 3; who(x + 5, "point", 1); R(c, x + 1, y - 4, 4, 4, "#15111c"); line(c, x + 5, y - 2, x + 7, y - 1, "#8d8399"); line(c, x + 14, y - 12, x + (up ? 15 : 21), y - (up ? 22 : 9), "#b08a5a"); R(c, x + (up ? 12 : 19), y - (up ? 23 : 10), 7, 2, "#c3c9d2"); R(c, x + 20, y - 6, 14, 6, "#7f7889"); R(c, x + 23, y - 9, 8, 3, "#938b9e"); if (k % 6 === 3) { R(c, x + 19, y - 11, 1, 1, "#ffd35c"); R(c, x + 25, y - 13, 1, 1, "#ffd35c"); } }
+  else { R(c, x + 8, y - 17, 2, 17, "#5f3e2a"); R(c, x + 27, y - 17, 2, 17, "#5f3e2a"); R(c, x + 15, y - 12, 7, 12, "#ece3cf"); for (let j = 0; j < 4; j++) R(c, x + 15, y - 11 + j * 3, 7, 1, "#2b2733"); R(c, x + 6, y - 17, 25, 6, "#8a5a3a"); R(c, x + 6, y - 17, 25, 1, "#b07a4e");
+    R(c, x + 16, y - 21, 5, 6, "#f0c09a"); R(c, x + 15, y - 22, 7, 2, p.hair); R(c, x + 17, y - 19, 1, 1, "#1a1424"); R(c, x + 19, y - 19, 1, 1, "#1a1424"); R(c, x + 17, y - 17, 3, 1, "#a8433a"); R(c, x + 9, y - 15, 2, 2, "#f0c09a"); R(c, x + 26, y - 15, 2, 2, "#f0c09a");
+    const f = k % 12; if (!still && f < 7) R(c, x + 36 - f * 2.4, y - 26 + Math.abs(f - 3), 3, 3, "#d8362c"); else R(c, x + 18, y - 22, 4, 3, "#d8362c"); }
+}
 /* what each floor plan looks like; lights are added afterwards */
 const PLAN = {
+  dungeon(c, t, S, r, w) {
+    for (let i = 0; i < 4; i++) { const x = 30 + i * 56; for (let y = 0; y < 14; y += 3) R(c, x, y, 1, 2, "#8d8399"); R(c, x - 1, 14, 3, 2, "#8d8399"); }
+    [26, 100, 174, 214].forEach(x => torch(c, x - 1, 12));
+    side(c, S.halted ? 8 : pingpong(t >> 1, 3, 17), FH, r, S.halted || !S.jail.length ? "sleep" : "walk", t, (t >> 1) % 28 < 14 ? -1 : 1);
+    S.jail.slice(0, 5).forEach((p, i) => { const x = 32 + i * 37; punish(c, x, FH, p, t + i * 3, r); R(c, x - 1, 0, 1, FH, "#17121d"); });
+    if (!S.jail.length) { R(c, 92, 17, 36, 11, "#5f3e2a"); ptext(c, "EMPTY", 101, 20, "#ece3cf"); const x = 60 + pingpong(t, 0, 90); R(c, x, FH - 3, 6, 2, "#8d8399"); R(c, x + 5, FH - 4, 2, 2, "#8d8399"); R(c, x - 3, FH - 2, 3, 1, "#b8848a"); }
+    for (let x = 30; x < w; x += 6) R(c, x, 0, 1, 7, "#17121d"); R(c, 30, 7, w - 30, 1, "#17121d");
+  },
   command(c, t, S, r, w) {
     for (let i = 0; i < 4; i++) { const x = [6, 48, 186, 228][i]; R(c, x - 1, 4, 40, 25, "#15111c"); cityWindow(c, x, 5, 38, 23, t, i * 55); R(c, x + 18, 5, 1, 23, "#15111c"); }
     tube(c, 98, 4, 76, 21, r.color); R(c, 135, 25, 2, 5, "#15111c");
@@ -937,7 +1012,7 @@ const PLAN = {
     c.save(); c.beginPath(); c.rect(4, 4, 118, 6); c.clip(); for (let x = 5 - off; x < 124; x += tw) ptext(c, tape, x, 5, "#ffd98c"); c.restore();
     const pos = data.positions.slice(0, 6), n = Math.max(1, pos.length), gap = 120 / Math.max(4, n);
     pos.forEach((p, i) => { const x = 4 + i * gap, col = p.pnl == null ? "#8d8399" : p.pnl >= 0 ? "#86cc72" : "#ff7a6b"; table(c, x + 7, 12); tube(c, x + 8, FH - 22, 11, 10, col); for (let k = 0; k < 8; k++) R(c, x + 9 + k, FH - 16 + Math.round(((p.pnl ?? 0) >= 0 ? 3.5 - k : k - 3.5) / 3 + Math.sin((k + (S.halted || REDUCED ? 0 : t)) * 1.1)), 1, 1, col);
-      side(c, x - 1, FH, r, S.halted ? "sleep" : (t + i * 3) % 13 ? "type" : "stand", t + i, 1, mix(r.color, "#23313a", (i % 3) * .22), HAIR[(i + 2) % 9], i === 0 ? "" : ["glasses", "", "hat", ""][i % 4]); });
+      const who = trader(p.token); if (!S.jail.some(j => j.token === p.token)) side(c, x - 1, FH, r, S.halted ? "sleep" : (t + i * 3) % 13 ? "type" : "stand", t + i, 1, who.suit, who.hair, who.gear); else { R(c, x, FH - 6, 6, 1, "#1a1424"); R(c, x + 2, FH - 5, 1, 5, "#1a1424"); } });   // empty stool: they're in the dungeon
   },
   exits(c, t, S, r) {
     R(c, 100, 8, 20, 33, "#15111c"); R(c, 102, 11, 16, 30, "#6a3138"); R(c, 114, 26, 2, 2, "#e8b765"); R(c, 101, 2, 18, 6, "#1f4a33"); ptext(c, "OUT", 104, 3, "#9df0b2");
@@ -960,49 +1035,55 @@ const PLAN = {
 let hot = null, carY = null, carTo = 1;
 /* lit = this crew did something in the latest run (or one is going on now) */
 function litRooms() {
-  if (S.halted) return new Set();
+  if (S.halted) return new Set(S.jail.length ? ["dungeon"] : []);
   const on = new Set(["command"]), last = data.decisions.find(d => d.topic);
   if (data.remote && data.remote.running) ["scout", "oracle", "risk", "mission", "trading", "exits"].forEach(k => on.add(k));
   if (last) { on.add("scout"); on.add("mission"); }
   data.decisions.forEach(d => { if (last && d.ts > last.ts - 1200) { on.add(crewMessage(d)[0]); if (d.llm_price != null) on.add("oracle"); } });
-  if (S.alert) on.add("exits"); return on;
+  if (S.alert) on.add("exits"); if (S.jail.length) on.add("dungeon"); return on;
 }
 function drawTower() {
   if (!S) return;
   const c = $("tower").getContext("2d"), t = frame, wet = weather() === "rain", night = skyNow().night, brick = mix("#5d4148", "#3d2c3b", night), trim = mix("#b08a5a", "#7c5f49", night), L = 30, RX = 310, lit = litRooms(), running = !!(data.remote && data.remote.running) && !S.halted;
   c.clearRect(0, 0, TW, TH);
-  // street: a car passes behind the building; lamps, and umbrellas when it rains
-  const g = ROOF + 4 * STOREY, car = (t * 4) % 560 - 60;
-  if (!REDUCED) { R(c, car, g - 8, 22, 5, "#b8505c"); R(c, car + 5, g - 12, 11, 4, "#8a3944"); R(c, car + 3, g - 3, 4, 3, "#15111c"); R(c, car + 15, g - 3, 4, 3, "#15111c"); if (night > .3) R(c, car + 22, g - 7, 8, 2, "rgba(255,230,160,.5)"); }
-  [12, 327].forEach(x => { R(c, x, g - 30, 2, 30, "#1d1826"); R(c, x - 3, g - 32, 8, 2, "#1d1826"); if (night > .2) { R(c, x - 2, g - 30, 6, 2, "#ffe0a0"); c.fillStyle = "rgba(255,214,140,.10)"; for (let j = 0; j < 28; j += 2) c.fillRect(x - 2 - j / 4, g - 28 + j, 6 + j / 2, 2); } });
+  const g = ROOF + 4 * STOREY;
   // roof: water tank, billboard with the account on it, mast
   R(c, 52, 22, 24, 17, "#7b5238"); for (let i = 0; i < 5; i++) R(c, 52 + i * 5, 22, 1, 17, "#5f3e2a"); R(c, 50, 19, 28, 3, "#4d3324"); R(c, 56, 16, 16, 3, "#4d3324"); [54, 63, 72].forEach(x => R(c, x, 39, 2, 7, "#1d1826"));
   R(c, 283, 6, 2, 40, "#1d1826"); R(c, 279, 14, 10, 1, "#1d1826"); R(c, 280, 22, 8, 1, "#1d1826"); R(c, 282, 3, 4, 3, t % 8 < 4 ? "#ff6f61" : "#6a2a2c");
   [110, 168, 226].forEach(x => R(c, x, 34, 3, 12, "#1d1826")); R(c, 96, 3, 148, 33, "#1d1826"); R(c, 98, 5, 144, 29, "#2b2131");
-  for (let i = 0; i < 37; i++) { const b = S.halted ? "#4d3f3c" : (i + (t >> 1)) % 4 ? "#ffd98c" : "#a8743a"; R(c, 98 + i * 3.9, 4, 1, 1, b); R(c, 98 + i * 3.9, 34, 1, 1, b); }
+  for (let i = 0; i < 37; i++) { const b = S.halted ? "#4d3f3c" : (i + (t >> 1)) % 4 ? "#ffd98c" : "#a8743a"; R(c, 98 + i * 3.9, 3, 2, 2, b); R(c, 98 + i * 3.9, 34, 2, 2, b); }
+  if (!S.halted) { c.globalCompositeOperation = "lighter"; for (let k = 1; k < 6; k++) { c.fillStyle = `rgba(255,190,90,${.012 + .02 * night})`; c.fillRect(96 - k * 3, 3 - k * 2, 148 + k * 6, 33 + k * 4); } c.globalCompositeOperation = "source-over"; }
   if (S.halted) ptext(c, "HALTED", 170 - ptextW("HALTED", 3) / 2, 12, "#ff8d80", 3);
   else { const eq = S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2), ch = S.pnl == null ? "" : (S.pnl >= 0 ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%", wT = ptextW(eq, 3) + (ch ? 8 + ptextW(ch, 2) : 0), x0 = Math.round(170 - wT / 2); ptext(c, eq, x0, 12, "#fff1cf", 3); ptext(c, ch, x0 + ptextW(eq, 3) + 8, 16, S.pnl >= 0 ? "#8fe09a" : "#ff9385", 2); }
   // masonry
-  R(c, L, ROOF, RX - L, TH - ROOF, brick); R(c, L - 4, ROOF - 3, RX - L + 8, 4, trim); R(c, L - 2, ROOF + 1, RX - L + 4, 2, mix(trim, "#000000", .35)); R(c, L, g, RX - L, TH - g, "#322a33");
+  R(c, L, ROOF, RX - L, BASE - ROOF, brick); R(c, L - 4, ROOF - 3, RX - L + 8, 4, trim); R(c, L - 2, ROOF + 1, RX - L + 4, 2, mix(trim, "#000000", .35)); R(c, L, g, RX - L, BASE - g, "#322a33");
+  // the dungeon's own stonework, with solid earth between it and the basement
+  R(c, 54, DEEP - 4, 232, STOREY + 8, "#1b1720"); for (let i = 0; i < 24; i++) { R(c, 52 + i * 9.8, DEEP - 6 + (i % 3 === 1 ? -1 : 0), 9, 5, i % 2 ? "#57505f" : "#4a4452"); R(c, 52 + i * 9.8, DEEP + STOREY + 1, 9, 4, i % 2 ? "#4a4452" : "#57505f"); } for (let y = 0; y < 5; y++) { R(c, 52, DEEP + y * 10, 6, 9, y % 2 ? "#57505f" : "#4a4452"); R(c, 282, DEEP + y * 10, 6, 9, y % 2 ? "#4a4452" : "#57505f"); }
   for (let y = ROOF + 4; y < g; y += 4) for (const x of [L, RX - 4]) R(c, x + (y % 8 ? 0 : 2), y, 2, 1, mix(brick, "#000000", .25));
   // lift shaft behind the rooms
-  R(c, 160, ROOF + SLAB, 20, TH - ROOF - SLAB, "#17131f"); for (let y = ROOF; y < TH; y += 6) { R(c, 161, y, 1, 3, "#3a3245"); R(c, 178, y, 1, 3, "#3a3245"); }
+  R(c, 160, ROOF + SLAB, 20, BASE - ROOF - SLAB, "#17131f"); for (let y = ROOF; y < BASE - 4; y += 6) { R(c, 161, y, 1, 3, "#3a3245"); R(c, 178, y, 1, 3, "#3a3245"); }
   for (const r of ROOMS) {
-    const P = PLACE[r.id], on = lit.has(r.id) || hot === r.id, base = P.f === 4; c.save(); c.translate(P.x, P.y + SLAB); c.beginPath(); c.rect(0, 0, P.w, FH); c.clip();
+    const P = PLACE[r.id], bad = S.trouble[r.id], deep = P.f === 5, on = lit.has(r.id) || hot === r.id || bad, base = P.f >= 4; c.save(); c.translate(P.x, P.y + SLAB); c.beginPath(); c.rect(0, 0, P.w, FH); c.clip();
     R(c, 0, 0, P.w, FH, r.paper[0]); if (base) for (let y = 0; y < FH; y += 5) for (let x = (y % 10) ? 0 : 5; x < P.w; x += 10) { R(c, x, y, 9, 4, r.paper[1]); } else for (let x = 2; x < P.w; x += 6) R(c, x, 0, 2, FH, r.paper[1]);
     if (!base) { R(c, 0, FH - 11, P.w, 11, mix(r.paper[0], "#1a1424", .3)); R(c, 0, FH - 12, P.w, 1, mix(r.paper[0], "#ffffff", .2)); } R(c, 0, FH - 1, P.w, 1, "#2a1c1c");
-    PLAN[r.id](c, t, S, r, P.w); const lamps = P.w > FW ? [44, 136, 228] : [32, 94]; lamps.forEach(x => pend(c, x, 3));
-    R(c, 0, 0, P.w, FH, S.halted && !(hot === r.id) ? "rgba(14,10,26,.72)" : on ? "rgba(255,206,130,.07)" : "rgba(18,12,34,.34)");
-    if (on) { c.globalCompositeOperation = "lighter"; lamps.forEach(x => { for (let j = 0; j < 9; j++) { c.fillStyle = "rgba(255,190,100,.028)"; c.fillRect(x - 4 - j * 3, 6 + j * 4, 9 + j * 6, 4); c.fillRect(x - 9 - j * 3, 6 + j * 4, 19 + j * 6, 4); } }); c.globalCompositeOperation = "source-over"; }
-    else if (!S.halted) { c.globalCompositeOperation = "lighter"; c.fillStyle = "rgba(255,180,90,.05)"; lamps.slice(0, 1).forEach(x => { for (let j = 0; j < 9; j++) c.fillRect(x - 3 - j * 2, 6 + j * 4, 7 + j * 4, 4); }); c.globalCompositeOperation = "source-over"; }
-    c.restore(); R(c, P.x, P.y, P.w, SLAB, "#2a2030"); R(c, P.x, P.y + SLAB - 1, P.w, 1, on ? "#8a6a3c" : "#463a48");
+    PLAN[r.id](c, t, S, r, P.w); const lamps = deep ? [26, 100, 174, 214] : P.w > FW ? [44, 90, 182, 228] : [24, 63, 102]; if (!deep) lamps.forEach(x => pend(c, x, 3));
+    R(c, 0, 0, P.w, FH, on ? deep ? "rgba(20,12,24,.22)" : "rgba(255,206,130,.10)" : S.halted ? "rgba(12,8,24,.78)" : "rgba(16,11,32,.54)");
+    if (on) {
+      c.globalCompositeOperation = "lighter"; const warm = deep ? "rgba(255,130,50," : "rgba(255,196,104,";
+      lamps.forEach((x, i) => { const f = deep ? .8 + .4 * flick(i + 80) : 1; if (deep) for (let k = 4; k; k--) { c.fillStyle = warm + (.055 * f) + ")"; c.fillRect(x - k * 8, 10 - k * 6, k * 16, k * 13); } else for (let j = 0; j < 9; j++) { c.fillStyle = warm + (.085 - j * .005) + ")"; c.fillRect(x - 4 - j * 2, 6 + j * 4, 9 + j * 4, 4); } });
+      c.globalCompositeOperation = "source-over"; if (!deep) lamps.forEach(x => { R(c, x - 4, 5, 9, 1, "rgba(255,236,180,.55)"); R(c, x - 2, 5, 5, 2, "#fffbe6"); R(c, x - 1, 7, 3, 1, "#ffe7a0"); });
+    }
+    if (bad) {
+      const flash = REDUCED || (t >> 2) % 2; if (bad.level > 1) { c.globalCompositeOperation = "lighter"; R(c, 0, 0, P.w, FH, `rgba(255,80,20,${.12 + .08 * flick(5)})`); c.globalCompositeOperation = "source-over"; flames(c, 2, P.w - 4, FH, 26); for (let i = 0; i < 6; i++) R(c, rnd(i) * P.w, (REDUCED ? 4 : (i * 9 - t) % 14 + 12) , 9, 2, "rgba(40,32,44,.5)"); }
+      if (flash) R(c, 0, 0, P.w, FH, "rgba(255,30,24,.24)"); const m = P.w / 2 | 0; R(c, m - 4, 0, 9, 2, "#1a1424"); R(c, m - 3, 2, 7, 5, flash ? "#ff4436" : "#7a1f22"); if (flash) { R(c, m - 2, 3, 2, 2, "#ffd0c8"); for (let j = 0; j < 12; j++) { c.fillStyle = "rgba(255,70,50,.16)"; c.fillRect(m - 8 - j * 4, 4 + j, 4, 2); c.fillRect(m + 5 + j * 4, 4 + j, 4, 2); } }
+    }
+    c.restore(); R(c, P.x, P.y, P.w, SLAB, "#2a2030"); R(c, P.x, P.y + SLAB - 1, P.w, 1, bad ? "#c9402f" : on ? "#d9a650" : "#463a48");
   }
   // the lift: follows the mouse, hurries during a run, otherwise wanders
-  if (hot) carTo = PLACE[hot].f; else if (t % (running ? 14 : 46) === 0) carTo = 1 + Math.floor(rnd(t + 3) * 4);
+  if (hot && hot !== "dungeon") carTo = PLACE[hot].f; else if (t % (running ? 14 : 46) === 0) carTo = 1 + Math.floor(rnd(t + 3) * 4);
   const to = ROOF + Math.max(1, carTo) * STOREY + SLAB; if (carY == null || REDUCED) carY = to; carY += Math.max(-4, Math.min(4, to - carY));
   if (!S.halted || hot) { R(c, 169, ROOF + STOREY + SLAB, 1, carY - ROOF - STOREY - SLAB, "#8d8399"); R(c, 163, carY + 8, 14, FH - 9, "#c99a4c"); R(c, 164, carY + 10, 12, FH - 13, "#ffe3ab"); side(c, 166, carY + FH - 3, {color: "#8a3944", gear: "cap"}, "stand", t, 1, "#8a3944", "#2b1d14", "cap"); R(c, 169.5, carY + 10, 1, FH - 13, "#8a6a35"); }
   for (let f = 1; f < 5; f++) { R(c, 160, ROOF + f * STOREY, 20, SLAB, "#2a2030"); ptext(c, FLOORS[f][0], 169, ROOF + f * STOREY + 1, "#ffd98c"); }
-  R(c, 0, g, L, 3, "#7a7190"); R(c, RX, g, TW - RX, 3, "#7a7190");
   if (wet && !REDUCED) { c.fillStyle = "rgba(200,215,240,.45)"; for (let i = 0; i < 26; i++) { const x = rnd(i) < .5 ? rnd(i + 60) * L : RX + rnd(i + 60) * 30; c.fillRect(x | 0, (rnd(i + 20) * g + t * 13) % g, 1, 4); } for (let i = 0; i < 30; i++) c.fillRect(L + rnd(i + 90) * 280, (rnd(i + 7) * ROOF + t * 9) % (ROOF - 4), 1, 3); }
 }
 /* a small face for the directory, the wire and page headers */
@@ -1010,7 +1091,7 @@ function portrait(r) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 14; const c = cv.getContext("2d"), hair = HAIR[ROOMS.indexOf(r)];
   R(c, 0, 0, 14, 14, mix(r.color, "#1a1424", .55)); R(c, 2, 11, 10, 3, r.color); R(c, 4, 3, 6, 8, "#f0c09a"); R(c, 3, 2, 8, 2, hair); R(c, 3, 3, 1, 5, hair); R(c, 10, 3, 1, 5, hair); R(c, 5, 6, 1, 1, "#1a1424"); R(c, 8, 6, 1, 1, "#1a1424"); R(c, 6, 9, 2, 1, "#b8604f");
   if (r.gear === "cap") { R(c, 3, 1, 8, 3, "#3a1d25"); R(c, 2, 4, 10, 1, "#3a1d25"); } if (r.gear === "glasses") { R(c, 4, 5, 3, 1, "#1a1424"); R(c, 7, 5, 3, 1, "#1a1424"); R(c, 4, 7, 6, 1, "#1a1424"); }
-  if (r.gear === "headset") { R(c, 2, 4, 2, 4, "#1a1424"); R(c, 10, 4, 2, 4, "#1a1424"); R(c, 3, 1, 8, 1, "#1a1424"); } if (r.gear === "hat") { R(c, 4, 0, 6, 3, "#4b3423"); R(c, 1, 3, 12, 1, "#4b3423"); } if (r.gear === "beard") R(c, 4, 8, 6, 3, hair);
+  if (r.gear === "headset") { R(c, 2, 4, 2, 4, "#1a1424"); R(c, 10, 4, 2, 4, "#1a1424"); R(c, 3, 1, 8, 1, "#1a1424"); } if (r.gear === "hat") { R(c, 4, 0, 6, 3, "#4b3423"); R(c, 1, 3, 12, 1, "#4b3423"); } if (r.gear === "beard") R(c, 4, 8, 6, 3, hair); if (r.gear === "hood") { R(c, 2, 1, 10, 5, "#1a1424"); R(c, 2, 5, 2, 8, "#1a1424"); R(c, 10, 5, 2, 8, "#1a1424"); R(c, 5, 6, 1, 1, "#fff"); R(c, 8, 6, 1, 1, "#fff"); }
   return `url(${cv.toDataURL()})`;
 }
 
@@ -1035,17 +1116,19 @@ function renderStation() {
   const st = $("station");
   st.classList.toggle("halted", S.halted);
   $("st-online").textContent = S.halted ? "Halted" : data.remote && data.remote.running ? "Open, run in progress" : "Open";
+  if (Date.now() < drillUntil) $("st-online").textContent = "Drill, not a real problem";
   $("st-online").classList.toggle("halted", S.halted);
-  $("st-equity").textContent = usd(S.s.equity);
-  $("st-pnl").innerHTML = S.pnl == null ? "–" : `<span class="${cls(S.pnl)}">${arrow(S.pnl)}${signed(S.pnl)}</span>`;
-  $("st-cash").textContent = usd(S.s.cash);
-  $("st-trades").textContent = `${S.L.trades_today} / ${S.L.max_trades_per_day}`;
-  $("st-exposure").textContent = `${usd(S.L.exposure, 0)} / ${usd(S.L.max_open_exposure_usd, 0)}`;
+  $("tower").setAttribute("aria-label", `Account ${usd(S.s.equity)}, ${S.pnl == null ? "some positions unpriced" : signed(S.pnl) + " since the start"}`);
   $("st-next").textContent = S.next;
   $("st-kill").textContent = S.halted ? "Resume" : "Halt";
   $("st-kill").className = S.halted ? "btn primary" : "btn danger";
 
-  ROOMS.forEach(r => { r.pillEl.textContent = r.pill(S); r.el.classList.toggle("alert", r.id === "exits" && S.alert && !S.halted); });
+  const lit = litRooms();
+  ROOMS.forEach(r => {
+    const bad = S.trouble[r.id]; r.pillEl.textContent = bad ? bad.why : r.pill(S);     // textContent: may hold error text
+    r.el.classList.toggle("alert", !!bad); r.el.classList.toggle("lit", lit.has(r.id));
+    r.el.title = bad ? bad.why : ""; r.el.setAttribute("aria-label", `${bad ? (bad.level > 1 ? "On fire: " : "Alarm: ") + bad.why + ". " : ""}${r.name}: ${r.crew}, ${r.role}. Go inside`);
+  });
 
   // crew sidebar
   $("crew-list").replaceChildren(...FLOORS.flatMap(([no, ids]) => ids.map((id, i) => {
@@ -1054,7 +1137,7 @@ function renderStation() {
     b.innerHTML = `<span class="floor-no">${i ? "" : no}</span><span class="avatar" aria-hidden="true"></span>
       <span><span class="crew-name">${esc(r.crew)} <small>${esc(r.role)}</small></span><span class="crew-line"></span></span>`;
     b.querySelector(".avatar").style.backgroundImage = r.face;
-    b.querySelector(".crew-line").textContent = r.line(S);          // may contain market text: textContent only
+    b.querySelector(".crew-line").textContent = S.trouble[r.id] ? S.trouble[r.id].why : r.line(S);          // may contain market text: textContent only
     b.title = r.line(S);
     b.addEventListener("click", () => go("#room/" + r.id));
     li.appendChild(b); return li;
@@ -1355,7 +1438,7 @@ const INSIDE = {
             const col = p.pnl == null ? "#a99fb5" : p.pnl >= 0 ? "#86cc72" : "#f0645a", up = (p.pnl ?? 0) >= 0;
             R(c, x + 10, y, 28, 14, "#17121d"); R(c, x + 11, y + 1, 26, 12, mix(col, "#000000", .82));
             let last = null; for (let k = 0; k < 24; k++) { const v = y + 7 + Math.round((up ? 12 - k : k - 12) / 4 + Math.sin((k + (REDUCED || S.halted ? 0 : t)) * .9) * 1.3); if (last != null) line(c, x + 11 + k, last, x + 12 + k, v, col); last = v; }
-            bigDesk(c, x, y + 14, 48); person(c, x + 18, y + 18, mix(r.color, "#000000", (i % 3) * .15), HAIR[(i + 2) % HAIR.length], S.halted ? "sleep" : "type", t + i * 2);
+            const who = trader(p.token); bigDesk(c, x, y + 14, 48); if (!S.jail.some(j => j.token === p.token)) person(c, x + 18, y + 18, who.suit, who.hair, S.halted ? "sleep" : "type", t + i * 2); else { R(c, x + 19, y + 26, 10, 3, "#1a1424"); R(c, x + 23, y + 29, 2, 8, "#1a1424"); }   // empty chair: in the dungeon
           },
           panel: positionPanel(p.token)};
       }),
@@ -1409,18 +1492,48 @@ const INSIDE = {
     ]},
 };
 
+function prisonerPanel(p) {
+  return (box) => {
+    if (p.open) positionPanel(p.token)(box);
+    else box.innerHTML = `<h3 class="q-big">${esc(p.q || "Unknown market")}</h3>${facts([["Bet on", p.outcome ?? "?"], ["Lost", signed(p.pnl), "down"], ["Closed", when(p.ts)], ["Goes free", p.drill ? "when the drill ends" : when(p.ts + 7 * 86400)]])}`;
+    const lead = document.createElement("p"); lead.className = "lead";
+    lead.textContent = `${p.name}'s trade ${p.open ? "is down" : "lost"} ${Math.round(p.loss * 100)}%. Punishment: ${SENTENCE[p.level].toLowerCase()}.${p.open ? " They go free if it recovers to less than 5% down." : ""}`;
+    box.prepend(lead);
+  };
+}
+INSIDE.dungeon = {
+  crewAt: [14, 60], people() {},
+  decor(c, t) { [[76, 12], [162, 12], [228, 12]].forEach(([x, y]) => { torch(c, x, y + 6); }); for (let i = 0; i < 3; i++) { const x = 176 + i * 15; for (let y = 0; y < 24; y += 4) R(c, x, y, 2, 3, "#8d8399"); R(c, x - 2, 24, 6, 2, "#8d8399"); R(c, x - 2, 24, 1, 5, "#8d8399"); R(c, x + 3, 24, 1, 5, "#8d8399"); } },
+  furniture(c, t, S) { if (!S.jail.length) { const x = 60 + pingpong(t, 0, 110); R(c, x, 112, 9, 4, "#8d8399"); R(c, x + 8, 110, 4, 4, "#8d8399"); R(c, x + 10, 111, 1, 1, "#1a1424"); R(c, x - 6, 114, 6, 1, "#b8848a"); } },
+  objects: () => [
+    {id: "rules", label: "House rules", box: [10, 5, 58, 36], title: "House rules", sub: "How a trader ends up in the dungeon, and how they get out",
+     draw(c) { R(c, 10, 5, 58, 36, "#5f3e2a"); R(c, 13, 8, 52, 30, "#e8dcc0"); R(c, 18, 11, 30, 2, "#a8383c"); for (let i = 0; i < 5; i++) R(c, 18, 16 + i * 4, 26 + (i * 11) % 16, 1, "#8c775a"); },
+     panel(box) { box.innerHTML = ruleTable([["Down 5% or more", SENTENCE[1], "The trade has lost at least 5% of what it cost."], ["Down 20% or more", SENTENCE[2], "The trade is in real trouble."], ["Down 40% or more", SENTENCE[3], data.limits.stop_loss_pct == null ? "As bad as it gets." : `The stop-loss sells it at −${Math.round(data.limits.stop_loss_pct * 100)}%.`], ["Release", "Price recovers", "An open trade's trader goes free once it is less than 5% down."], ["After a sale", "7 days", "A trader whose trade closed at a loss serves a week."]]); }},
+    {id: "sentences", label: "Who's locked up", box: [88, 5, 66, 36], title: "Who's locked up", sub: "Traders with a bad trade, worst first",
+     draw(c, t, S) { R(c, 88, 5, 66, 36, "#17121d"); R(c, 90, 7, 62, 32, "#2f3a36"); S.jail.slice(0, 6).forEach((p, i) => { R(c, 94, 11 + i * 4, 18 + (i * 7) % 10, 1, "#ece3cf"); R(c, 124, 11 + i * 4, Math.min(24, p.loss * 48), 2, "#f0645a"); }); if (!S.jail.length) ptext(c, "EMPTY", 112, 20, "#ece3cf"); },
+     panel(box) { box.innerHTML = S.jail.length ? tbl(["Trader", "Market", "Punishment", "#Down", "#P&L", "Trade"], S.jail.map(p => [`<b>${esc(p.name)}</b>`, esc(p.q || "Unknown market"), esc(SENTENCE[p.level]), `${Math.round(p.loss * 100)}%`, money(p.pnl), p.open ? "still open" : "closed " + when(p.ts)])) : none("Nobody. No trade is down 5% or more."); }},
+    ...S.jail.slice(0, 5).map((p, i) => { const x = 38 + i * 40; return {id: p.id, label: p.name, box: [x, 76, 38, 48], title: p.name, sub: SENTENCE[p.level],
+      draw(c, t, S, r) {
+        const k = REDUCED || S.halted ? 0 : t + i * 3, y = 92; R(c, x, 58, 38, 56, "rgba(10,7,14,.45)"); for (let j = 0; j < 7; j++) R(c, x + j * 6, 58, 1, 56, "#6f6878"); R(c, x - 1, 56, 39, 2, "#8d8399"); R(c, x - 1, 80, 39, 1, "#6f6878");
+        const body = (px) => { person(c, px, y, "#ece3cf", p.hair, S.halted ? "sleep" : "type", k, "front"); for (let j = 0; j < 4; j++) R(c, px + 2, y + 8 + j * 2, 8, 1, "#2b2733"); };
+        if (p.level === 1) { const m = k % 8 < 4 ? k % 4 : 4 - k % 4; R(c, x + 10, y + 21, 24, 2, "#6f93a8"); body(x + 5); line(c, x + 17, y + 8, x + 18 + m * 3, y + 20, "#b08a5a"); line(c, x + 18, y + 8, x + 19 + m * 3, y + 20, "#b08a5a"); R(c, x + 15 + m * 3, y + 19, 9, 4, "#e8dcc0"); R(c, x + 29, y + 13, 8, 9, "#7d8a94"); R(c, x + 29, y + 13, 8, 1, "#b7c4cc"); }
+        else if (p.level === 2) { const up = k % 6 < 3; body(x + 4); R(c, x, y + 18, 6, 5, "#15111c"); R(c, x + 1, y + 17, 4, 7, "#15111c"); line(c, x + 16, y + 9, x + (up ? 19 : 26), y + (up ? -4 : 12), "#b08a5a"); R(c, x + (up ? 14 : 23), y + (up ? -6 : 10), 10, 3, "#c3c9d2"); R(c, x + 21, y + 15, 16, 8, "#7f7889"); R(c, x + 25, y + 12, 9, 4, "#938b9e"); if (k % 6 === 3) [[20, 8], [30, 6], [35, 10]].forEach(([a, b]) => R(c, x + a, y + b, 2, 2, "#ffd35c")); }
+        else { R(c, x + 4, y + 3, 3, 20, "#5f3e2a"); R(c, x + 31, y + 3, 3, 20, "#5f3e2a"); body(x + 13); R(c, x + 2, y + 7, 34, 7, "#8a5a3a"); R(c, x + 2, y + 7, 34, 1, "#b07a4e"); R(c, x + 6, y + 9, 3, 3, "#f2c29b"); R(c, x + 29, y + 9, 3, 3, "#f2c29b"); const f = k % 12; if (!S.halted && !REDUCED && f < 7) { R(c, x + 37 - f * 3, y - 10 + Math.abs(f - 3) * 2, 4, 4, "#d8362c"); } else { R(c, x + 17, y, 6, 3, "#d8362c"); R(c, x + 16, y + 3, 1, 3, "#d8362c"); } }
+      },
+      panel: prisonerPanel(p)}; }),
+  ]};
 /* every room's main crew member is clickable too */
 function roomObjects(r) {
   const I = INSIDE[r.id], [x, y] = I.crewAt;
   return [...I.objects(), {id: "crew", label: r.crew, box: [x - 3, y - 2, 18, 25], person: true, title: r.crew, sub: r.role,
-    draw(c, t, S) { person(c, x, y, r.color, HAIR[ROOMS.indexOf(r)], S.halted ? "sleep" : "type", t); },
+    draw(c, t, S) { person(c, x, y, r.color, r.gear === "hood" ? "#1a1424" : HAIR[ROOMS.indexOf(r)], S.halted ? "sleep" : "type", t); },
     panel(box) { box.innerHTML = `<p class="lead"></p>${r.rows ? facts(r.rows(S)) : ""}<p class="muted about"></p>`; box.querySelector(".lead").textContent = r.line(S); box.querySelector(".about").textContent = r.info; }}];
 }
 let inside = null;         // {room, objects, key}
 function drawInside() {
   if (!inside || !S) return;
   const c = $("scene").getContext("2d"), r = inside.room, I = INSIDE[r.id], t = frame;
-  const base = PLACE[r.id].f === 4, night = skyNow().night;
+  const base = PLACE[r.id].f >= 4, night = skyNow().night;
   // back wall: bare brick in the basement, a wall of windows everywhere else
   R(c, 0, 0, BW, WALL, r.wall);
   if (base) { for (let y = 0; y < WALL; y += 6) for (let x = (y / 6) % 2 ? -6 : 0; x < BW; x += 12) R(c, x, y, 11, 5, mix(r.wall, r.paper[1], .55)); }
@@ -1434,11 +1547,17 @@ function drawInside() {
   inside.objects.filter(o => !o.person).forEach(o => o.draw(c, t, S, r));
   I.people(c, t, S, r);
   inside.objects.filter(o => o.person).forEach(o => o.draw(c, t, S, r));
-  if (S.halted) { R(c, 0, 0, BW, BH, "rgba(14,10,26,.6)"); return; }
+  if (S.halted && r.id !== "dungeon") { R(c, 0, 0, BW, BH, "rgba(14,10,26,.6)"); return; }
   R(c, 0, 0, BW, BH, `rgba(30,16,48,${(.2 * night).toFixed(2)})`);
   c.globalCompositeOperation = "lighter";
-  [40, 120, 200].forEach(x => { for (let k = 0; k < 9; k++) { c.fillStyle = `rgba(255,184,96,${.009 + .004 * night})`; c.beginPath(); c.ellipse(x, 88, 60 - k * 5, 34 - k * 3, 0, 0, 7); c.fill(); } });
+  if (!base || r.id !== "dungeon") [40, 120, 200].forEach(x => { for (let k = 0; k < 9; k++) { c.fillStyle = `rgba(255,196,110,${.017 + .009 * night})`; c.beginPath(); c.ellipse(x, 88, 60 - k * 5, 34 - k * 3, 0, 0, 7); c.fill(); } });
+  if (r.id === "dungeon") [77, 163, 229].forEach((x, i) => { const f = .8 + .4 * flick(i + 80); for (let k = 0; k < 10; k++) { c.fillStyle = `rgba(255,132,52,${.026 * f})`; c.beginPath(); c.ellipse(x, 30, 62 - k * 6, 54 - k * 5, 0, 0, 7); c.fill(); } });
   c.globalCompositeOperation = "source-over";
+  const bad = S.trouble[r.id]; if (!bad) return;
+  const flash = REDUCED || (t >> 2) % 2;
+  if (bad.level > 1) { flames(c, 0, BW, BH, 34); flames(c, 0, 26, 84, 22); flames(c, 214, 26, 84, 22); for (let i = 0; i < 9; i++) R(c, rnd(i) * BW, REDUCED ? 8 : ((i * 11 - t) % 22 + 22) % 22, 22, 3, "rgba(40,32,44,.5)"); }
+  if (flash) R(c, 0, 0, BW, BH, "rgba(255,30,24,.17)");
+  R(c, 114, 0, 12, 2, "#1a1424"); R(c, 115, 2, 10, 5, flash ? "#ff4436" : "#7a1f22"); if (flash) R(c, 117, 3, 3, 2, "#ffd0c8");
 }
 
 function renderRoom(r) {
@@ -1447,7 +1566,8 @@ function renderRoom(r) {
   inside = {room: r, objects, key};
   const page = $("room-page"); page.style.setProperty("--c", r.color); page.classList.toggle("halted", S.halted);
   $("rp-avatar").style.backgroundImage = r.face; $("rp-name").textContent = r.name; $("rp-role").textContent = `${r.crew}: ${r.role}`;
-  $("rp-line").textContent = r.line(S);
+  $("rp-line").textContent = S.trouble[r.id] ? `${S.trouble[r.id].level > 1 ? "On fire" : "Alarm"}: ${S.trouble[r.id].why}` : r.line(S);
+  $("rp-line").parentElement.classList.toggle("alert", !!S.trouble[r.id]);
   if (rebuilt) {
     const spot = (o, cls) => { const b = document.createElement("button"); b.className = cls; b.dataset.o = o.id; b.addEventListener("click", () => go(o.href || `#room/${r.id}/${o.id}`)); return b; };
     $("spots").replaceChildren(...objects.map(o => {
@@ -1524,10 +1644,15 @@ $("tp-back").addEventListener("click", goUp);
 $("back").addEventListener("click", goUp);
 $("st-open").addEventListener("click", () => go("#dashboard"));
 document.querySelectorAll(".nav button[data-go]").forEach(b => b.addEventListener("click", () => go("#dashboard/" + b.dataset.go)));
-$("help-btn").addEventListener("click", (e) => {
-  const h = $("help-text"); h.hidden = !h.hidden; e.currentTarget.setAttribute("aria-expanded", String(!h.hidden));
+const drawers = document.querySelectorAll("[data-drawer]");
+function openDrawer(id) { drawers.forEach(b => { const on = b.dataset.drawer === id; $(b.dataset.drawer).hidden = !on; b.setAttribute("aria-expanded", String(on)); }); cityKey = ""; }
+drawers.forEach(b => b.addEventListener("click", () => openDrawer($(b.dataset.drawer).hidden ? b.dataset.drawer : null)));
+$("drill").addEventListener("click", () => { openDrawer(null); drillUntil = Date.now() + 20000; render(); setTimeout(() => data && render(), 20100); });
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (route.page !== "station") { goUp(); return; }
+  const open = [...drawers].find(b => !$(b.dataset.drawer).hidden); if (open) { openDrawer(null); open.focus(); }
 });
-addEventListener("keydown", (e) => { if (e.key === "Escape" && route.page !== "station") goUp(); });
 addEventListener("hashchange", applyRoute);
 buildStation();
 if (!REDUCED) setInterval(() => {
