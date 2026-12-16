@@ -154,12 +154,13 @@ scripts/bash/dashboard-service.sh install        # keep the dashboard running fr
 ```
 
 Both accept `uninstall` and `status`; logs go to `logs/`. The dashboard opens on
-a pixel-art station: one room per part of the agent (search, LLM forecast, risk
-guard, fills, cash, exits, logs, schedule), each drawn from live data, with a
-crew list and a comms feed of recent decisions. Click a room to step
-inside, then click any object in it (a wall chart, a trader's desk, the kill
-switch) to open a page with just that. Escape or the browser's Back button steps
-back out. The full dashboard is on the top bar and the Command Deck's console.
+a pixel-art office tower with one room per part of the agent (search, LLM
+forecast, risk guard, fills, cash, exits, logs, schedule). Bright rooms had work in
+the latest run. The sky follows your clock, and it rains when the account is below
+its starting balance. Click a room to step inside, then click any object in it (a
+wall chart, a trader's desk, the kill switch) to open a page with just that. Escape
+or the browser's Back button steps back out. The full dashboard is on the top bar and
+the Command Deck's console.
 
 ### Running it with your computer off
 

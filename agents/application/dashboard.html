@@ -3,327 +3,286 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paper trading dashboard</title>
+<title>The Paper Desk</title>
 <style>
 .viz-root {
   color-scheme: dark;
-  --page: #070b1a; --surface-1: #0f1630; --surface-2: #141d3d;
-  --text-primary: #e6ebff; --text-secondary: #8e9ac6;
-  --grid: #1d2748; --axis: #34406a; --border: rgba(110,150,255,0.22);
-  --series-1: #338ced; --series-1-track: #1c2748;
-  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
-  --up-text: #53c556; --down-text: #f07a7b;
-  --wash: rgba(120,160,255,0.06);
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --page: #15121f; --surface-1: #1e1a2c; --surface-2: #2a2439; --sunk: #16131f;
+  --text-primary: #f4ebdc; --text-secondary: #b3a9bd;
+  --grid: #2f2940; --axis: #51486a; --border: rgba(232, 183, 101, .26); --line: #372f49;
+  --brass: #e8b765; --ink: #1a1424;
+  --series-1: #d08a2e; --series-1-track: #322b42; --meter: #5fa9a6;
+  --good: #3c9a4c; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --up-text: #7fd08a; --down-text: #ff9385;
+  --wash: rgba(232, 183, 101, .07);
+  --sign: Futura, "Avenir Next", "Century Gothic", "Trebuchet MS", sans-serif;
+  --text: "Avenir Next", Avenir, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #15121f; }
 .viz-root {
-  min-height: 100vh; background: var(--page); color: var(--text-primary);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-  padding: 24px clamp(16px, 3vw, 40px) 48px;
+  position: relative; min-height: 100vh; overflow-x: clip; background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 var(--text); padding: 16px clamp(12px, 2.4vw, 36px) 40px;
 }
-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
-h1 { font-size: 20px; font-weight: 600; margin: 0; }
-h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+/* the city outside: sits behind every page and follows the clock and the account */
+#city { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; z-index: 0; }
+.viz-root > main { position: relative; z-index: 1; }
+
+h1, h2, h3, h4 { text-wrap: balance; }
+h1 { font: 500 24px/1.15 var(--sign); margin: 0; }
+h2 { font: 500 18px/1.2 var(--sign); margin: 0 0 2px; }
 .sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
-.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+.muted, .label { color: var(--text-secondary); } .label { font-size: 13px; }
 .spacer { flex: 1; }
-button {
-  font: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface-1);
-  border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; cursor: pointer;
+
+button, .btn {
+  font: 500 13px var(--text); color: var(--text-primary); background: var(--surface-2);
+  border: 1px solid var(--axis); border-radius: 3px; padding: 7px 13px; cursor: pointer;
 }
-button:hover { background: var(--wash); }
+button:hover, .btn:hover { border-color: var(--brass); background: #342c46; }
 button:disabled { opacity: .5; cursor: default; }
-button.danger { border-color: var(--critical); }
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+button.danger, .btn.danger { border-color: #a8434a; color: #ffb0a6; }
+.btn.primary { background: var(--brass); border-color: var(--brass); color: var(--ink); font-weight: 600; }
+.btn.primary:hover { background: #f4cb84; }
+
+/* every panel is the same thing: a dark plate with a brass edge along the top */
+.panel, .card {
+  background: var(--surface-1); border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: 3px;
+  box-shadow: 0 10px 30px rgba(8, 5, 16, .45);
+}
+.card { padding: 18px 20px; }
 .grid { display: grid; gap: 16px; margin-bottom: 16px; }
 .top { grid-template-columns: minmax(260px, 1.1fr) 2fr; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; }
 .two { grid-template-columns: 1fr 1fr; }
-@media (max-width: 900px) { .top, .two { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .top, .two { grid-template-columns: minmax(0, 1fr); } }
 
-.label { color: var(--text-secondary); font-size: 13px; }
-.hero { font-size: 52px; font-weight: 600; line-height: 1.1; margin: 4px 0; }
-.tile-value { font-size: 24px; font-weight: 600; margin-top: 2px; }
-.delta { font-size: 13px; font-weight: 500; }
+.hero { font: 500 56px/1.05 var(--sign); margin: 4px 0; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tile-value { font: 500 22px var(--sign); margin-top: 2px; }
+.delta { font-size: 14px; font-weight: 500; }
 .up { color: var(--up-text); } .down { color: var(--down-text); } .flat { color: var(--text-secondary); }
 
 .meter { margin: 10px 0 14px; }
-.meter-head { display: flex; justify-content: space-between; font-size: 13px; }
+.meter-head { display: flex; justify-content: space-between; font-size: 14px; }
 .meter-head b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.track { height: 8px; border-radius: 999px; background: var(--series-1-track); margin-top: 6px; overflow: hidden; }
-.fill { height: 100%; border-radius: 999px; background: var(--series-1); }
+.track { height: 10px; border-radius: 2px; background: var(--series-1-track); margin-top: 6px; overflow: hidden; }
+.fill { height: 100%; background: var(--meter); }
 .fill.warn { background: var(--warning); } .fill.full { background: var(--critical); }
 .meter-note { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
 
-.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-.chip i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center;
-          font-size: 10px; font-weight: 700; color: #fff; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.chip i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; }
 .chip.good i { background: var(--good); } .chip.warning i { background: var(--warning); color: #0b0b0b; }
-.chip.serious i { background: var(--serious); } .chip.critical i { background: var(--critical); }
-.chip.neutral i { background: var(--text-secondary); }
+.chip.serious i { background: var(--serious); color: #0b0b0b; } .chip.critical i { background: var(--critical); }
+.chip.neutral i { background: #6f6580; }
 
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; font-weight: 500; color: var(--text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
-td { padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; font-weight: 500; color: var(--text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--brass); white-space: nowrap; }
+td { padding: 9px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tbody tr:not(.detail):hover td { background: var(--wash); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; color: var(--text-secondary); }
+tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; color: var(--text-secondary); }
 .q { max-width: 420px; }
-.muted { color: var(--text-secondary); }
-.scroll { max-height: 520px; overflow: auto; }
+.scroll { max-height: 520px; overflow: auto; } .scroll-x { overflow-x: auto; }
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.filters button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
-.sell { display: flex; gap: 4px; justify-content: flex-end; }
-.sell button { padding: 3px 8px; font-size: 12px; }
-.link { background: none; border: none; color: var(--text-secondary); text-decoration: underline; padding: 0; font-size: 12px; }
+.filters button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--ink); }
+.sell { display: flex; gap: 4px; justify-content: flex-end; } .sell button { padding: 3px 8px; font-size: 12px; }
+.link { background: none; border: none; color: var(--brass); text-decoration: underline; padding: 0; font-size: 12.5px; white-space: nowrap; }
+.link:hover { background: none; }
 
-.chart-wrap svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
-.tick { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
-/* halo in the surface color so reference lines pass behind text */
-.chart-wrap svg text { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
 .chart-wrap { position: relative; }
-.tooltip {
-  position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
-  border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12px;
-  box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2;
-}
-.tooltip b { font-weight: 600; }
+.chart-wrap svg text { font: 12px var(--text); paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
+.tick { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--axis);
+  border-radius: 3px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.4); white-space: nowrap; display: none; z-index: 2; }
 .empty { color: var(--text-secondary); padding: 24px 0; text-align: center; }
-/* ---------- the station (pixel-art base) ---------- */
-.station {
-  display: grid; gap: 12px; max-width: 1480px; margin: 0 auto;
-  grid-template-columns: 250px minmax(0, 1fr) 300px;
-  grid-template-areas: "top top top" "crew map comms" "nav nav nav";
-  font-family: var(--mono);
-}
-@media (max-width: 1150px) {
-  .station { grid-template-columns: 1fr; grid-template-areas: "top" "map" "crew" "comms" "nav"; }
-}
-.panel {
-  background: linear-gradient(180deg, #111a38, #0b1228); border: 1px solid var(--border); border-radius: 6px;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
-}
-.panel-title {
-  display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border);
-  font: 700 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-secondary);
-}
-.panel-title .count { margin-left: auto; color: var(--text-primary); letter-spacing: 0; }
 
-/* top bar */
-.topbar { grid-area: top; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; }
-.topbar .actions { display: flex; gap: 6px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .12em; font-size: 14px; text-transform: uppercase; }
-.brand .logo { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px;
-  background: #5b8cff; color: #070b1a; font-size: 13px; box-shadow: 0 0 10px #5b8cff; }
-.brand-sub { display: flex; gap: 10px; align-items: center; margin-top: 3px; letter-spacing: 0; font-weight: 400; }
-.online { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em;
-  color: #4dff88; text-transform: uppercase; }
-.online::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
-.online.halted { color: #ff5470; }
-.paper-badge { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary);
-  border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; }
-.stats { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
-.stat { border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; background: rgba(5,8,26,.6); }
-.stat small { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--text-secondary); text-transform: uppercase; }
-.stat b { font-size: 14px; font-variant-numeric: tabular-nums; }
-.btn {
-  font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-primary);
-  background: #16204a; border: 1px solid #3b4f9a; border-radius: 4px; padding: 7px 11px; cursor: pointer;
-}
-.btn:hover { background: #1d2a5e; }
-.btn:focus-visible, .room:focus-visible, .crew-item:focus-visible, .nav button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.btn.primary { border-color: #4dff88; color: #4dff88; box-shadow: 0 0 8px rgba(77,255,136,.35) inset; }
-.btn.danger { border-color: #ff5470; color: #ff8a9c; }
+/* ---------- the tower ---------- */
+.station { max-width: 1500px; margin: 0 auto; display: grid; gap: 14px 22px; grid-template-columns: minmax(0, 1fr) 372px; align-items: start;
+  grid-template-areas: "top top" "tower side"; }
+@media (max-width: 1080px) { .station { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "tower" "side"; } }
+.topbar { grid-area: top; padding: 12px 18px 0; }
+.sign { display: flex; align-items: center; gap: 12px 26px; flex-wrap: wrap; }
+.brand { font: 500 26px/1 var(--sign); letter-spacing: -.01em; }
+.brand-sub { display: flex; gap: 12px; align-items: center; margin-top: 6px; font: 13px var(--text); color: var(--text-secondary); letter-spacing: 0; }
+.online { display: inline-flex; align-items: center; gap: 6px; color: var(--up-text); font-weight: 600; }
+.online::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.online.halted { color: var(--down-text); }
+.stats { display: flex; gap: 8px 24px; flex-wrap: wrap; margin-left: auto; }
+.stat small { display: block; font-size: 12px; color: var(--text-secondary); }
+.stat b { font: 500 18px/1.2 var(--sign); font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 8px; }
+.nav { display: flex; flex-wrap: wrap; margin: 10px -10px 0; border-top: 1px solid var(--line); }
+.nav button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 12px; color: var(--text-secondary); }
+.nav button:hover { color: var(--text-primary); border-bottom-color: var(--brass); background: none; }
+.help-text { max-width: 92ch; margin: 0; padding: 4px 2px 14px; color: var(--text-secondary); line-height: 1.55; } .help-text b { color: var(--text-primary); font-weight: 600; }
 
-/* crew sidebar */
-.crew { grid-area: crew; align-self: start; }
-.crew-list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px; }
-.crew-item {
-  width: 100%; text-align: left; display: grid; grid-template-columns: 26px 1fr; gap: 2px 9px; align-items: start;
-  background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 7px 8px; cursor: pointer;
-  color: var(--text-primary); font: inherit;
-}
-.crew-item:hover { background: rgba(120,160,255,.07); border-color: var(--c); }
-.avatar { grid-row: span 2; width: 26px; height: 26px; border-radius: 4px; background: var(--c); color: #070b1a;
-  display: grid; place-items: center; font-weight: 800; font-size: 12px; box-shadow: 0 0 8px var(--c); }
-.crew-name { font-size: 12px; font-weight: 800; letter-spacing: .08em; color: var(--c); display: flex; gap: 6px; align-items: center; }
-.crew-name small { color: var(--text-secondary); font-weight: 500; letter-spacing: 0; font-size: 10.5px; }
-.crew-name .dot { width: 6px; height: 6px; border-radius: 50%; background: #4dff88; margin-left: auto; flex: none; }
-.crew-name .dot.busy { background: #ffd23f; } .crew-name .dot.off { background: #ff5470; } .crew-name .dot.idle { background: #6b7699; }
-.crew-line { font-size: 11px; color: var(--text-secondary); line-height: 1.35;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.map-wrap { grid-area: tower; position: relative; }
+/* street and earth run the full width of the window, behind everything on this page */
+.map-wrap::before { content: ""; position: absolute; left: -100vw; right: -100vw; top: 82.07%; height: 200vh; z-index: -1;
+  background: linear-gradient(#57506a 0 6px, #2b2636 6px 26px, #221b24 26px, #17121a 60%); }
+.viz-root:has(#station:not([hidden])) { overflow: clip; }
+.map { position: relative; }
+.map canvas { display: block; width: 100%; aspect-ratio: 340 / 290; image-rendering: pixelated; }
+.room { position: absolute; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; text-align: left; line-height: 1; }
+.room:hover { background: none; }
+.room-head { position: absolute; left: 0; right: 0; top: 0; height: 14.58%; display: flex; align-items: center; gap: 8px; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+.room .tag { font: 500 clamp(9px, 1vw, 13.5px)/1 var(--sign); color: #fff3dc; flex: none; }
+.room .pill { margin-left: auto; font: 500 clamp(9px, .9vw, 12.5px)/1 var(--text); color: var(--c); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.room::after { content: ""; position: absolute; inset: 14.58% 0 0; border: 2px solid transparent; }
+.room:hover::after, .room:focus-visible::after { border-color: var(--brass); } .room:focus-visible { outline: none; }
+.room.alert::after { border-color: #ff6f61; animation: alert 1.4s ease-in-out infinite; }
+@keyframes alert { 50% { border-color: transparent; } }
+@media (max-width: 760px) { .room .pill { display: none; } .room .tag { font-size: 8px; } .room-head { padding: 0 3px; } }
 
-/* map */
-.map-wrap { grid-area: map; position: relative; padding: 12px; align-self: start; }
-.map {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; position: relative;
-  background:
-    linear-gradient(rgba(91,140,255,.05) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(90deg, rgba(91,140,255,.05) 1px, transparent 1px) 0 0 / 16px 16px;
-}
-.room {
-  --c: #5b8cff; position: relative; padding: 0; border: 3px solid var(--c); border-radius: 5px; background: #000;
-  display: flex; flex-direction: column; overflow: hidden; cursor: pointer; font: inherit; color: inherit; text-align: left;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 0 1px rgba(0,0,0,.6);
-  transition: transform .12s, box-shadow .12s, filter .3s;
-}
-.room:hover { transform: translateY(-2px); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 80%, transparent); }
-.room canvas { display: block; width: 100%; aspect-ratio: 96 / 60; image-rendering: pixelated; }
-.room-head {
-  display: flex; align-items: center; gap: 8px; padding: 4px 7px; white-space: nowrap; overflow: hidden;
-  background: color-mix(in srgb, var(--c) 16%, #070b1a); border-bottom: 2px solid var(--c);
-  font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
-}
-.room .tag { color: #fff; flex: none; }
-.room .pill { margin-left: auto; color: var(--c); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.room.alert { animation: alert 1.2s ease-in-out infinite; }
-@keyframes alert { 50% { box-shadow: 0 0 26px #ff5470, inset 0 0 18px rgba(255,84,112,.35); } }
-.halted .room { filter: saturate(.35) brightness(.75); }
-/* conduits between rooms */
-.map::before, .map::after { content: ""; position: absolute; pointer-events: none; z-index: 0; opacity: .5;
-  background: repeating-linear-gradient(90deg, #5b8cff 0 6px, transparent 6px 10px); height: 2px; left: 0; right: 0; }
-.map::before { top: 33.3%; } .map::after { top: 66.6%; }
+/* lobby directory: a felt letterboard */
+.side { grid-area: side; display: grid; gap: 14px; }
+.board { background: repeating-linear-gradient(#1b1724 0 3px, #211c2c 3px 5px); padding: 14px 8px 8px; }
+.board h2, .wire h2 { padding: 0 10px 8px; display: flex; align-items: baseline; }
+.count { margin-left: auto; font: 13px var(--text); color: var(--text-secondary); }
+.crew-list, .msgs { list-style: none; margin: 0; padding: 0; }
+.crew-item { width: 100%; display: grid; grid-template-columns: 26px 28px minmax(0, 1fr); gap: 0 10px; align-items: center; text-align: left; background: none; border: 0; padding: 6px 10px; }
+.crew-item:hover { background: rgba(232, 183, 101, .12); }
+.floor-no { font: 500 17px var(--sign); color: var(--brass); text-align: right; }
+.avatar { width: 28px; height: 28px; image-rendering: pixelated; background-size: cover; display: block; border-radius: 2px; }
+.crew-name { display: flex; gap: 7px; align-items: baseline; font: 500 14.5px var(--sign); color: var(--text-primary); white-space: nowrap; }
+.crew-name small { font: 12.5px var(--text); color: var(--c); overflow: hidden; text-overflow: ellipsis; }
+.crew-line { display: block; font-size: 12.5px; line-height: 1.35; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wire { padding: 14px 8px 8px; }
+.msgs { padding: 0 10px 6px; display: grid; gap: 12px; max-height: 290px; overflow: auto; }
+.msg { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 10px; }
+.msg .avatar { width: 24px; height: 24px; grid-row: span 2; }
+.msg .who { font: 500 13.5px var(--sign); color: var(--c); } .msg .who time { font: 12px var(--text); color: var(--text-secondary); margin-left: 8px; }
+.msg p { margin: 0; font-size: 13px; line-height: 1.42; overflow-wrap: anywhere; }
+.msgs.full { max-height: none; padding: 0; gap: 16px; max-width: 85ch; }
 
-/* inside a room, and the page for one thing in it */
-[hidden] { display: none !important; }
-.room-page, .thing-page { --c: #5b8cff; max-width: 1300px; margin: 0 auto; font-family: var(--mono); display: grid; gap: 12px; }
-.page-head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; border-color: var(--c); }
-.page-head h2 { font: 800 16px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c); margin: 0; outline: none; }
-.page-head .sub { margin: 2px 0 0; font-size: 12px; }
-.page-head .doing { margin: 0 0 0 auto; font-size: 12px; color: var(--text-primary); max-width: 46ch; }
-.scene-box { position: relative; width: min(100%, max(320px, calc((100vh - 220px) * 16 / 9))); margin: 0 auto; border: 3px solid var(--c); border-radius: 6px; overflow: hidden;
-  box-shadow: 0 0 24px color-mix(in srgb, var(--c) 45%, transparent); line-height: 0; }
+/* ---------- inside a room, and the page for one thing in it ---------- */
+.room-page, .thing-page { --c: var(--brass); max-width: 1320px; margin: 0 auto; display: grid; gap: 14px; }
+.page-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 12px 18px; border-top-color: var(--c); }
+.page-head h2 { font-size: 24px; margin: 0; outline: none; } .page-head .sub { margin: 2px 0 0; }
+.page-head .avatar { width: 44px; height: 44px; }
+.page-head .doing { margin: 0 0 0 auto; max-width: 48ch; }
+.room-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; justify-content: center; }
+.scene-box { position: relative; width: min(100%, max(320px, calc((100vh - 170px) * 16 / 9))); margin-left: auto; overflow: hidden; border: 6px solid #3a2c33; outline: 2px solid var(--brass); outline-offset: -2px; line-height: 0; box-shadow: 0 18px 50px rgba(8,5,16,.6); }
 .scene-box canvas { display: block; width: 100%; aspect-ratio: 240 / 135; image-rendering: pixelated; }
-.halted .scene-box canvas { filter: saturate(.4) brightness(.75); }
-.spot { position: absolute; padding: 0; background: none; border: 1px dashed color-mix(in srgb, var(--c) 45%, transparent); border-radius: 4px; cursor: pointer; line-height: 1.2; }
+.spot { position: absolute; padding: 0; background: none; border: 1px solid transparent; border-radius: 2px; line-height: 1.2; }
 .spot span { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -35%); white-space: nowrap; pointer-events: none;
-  font: 700 11px var(--mono); color: #fff; background: rgba(5,8,26,.88); border: 1px solid var(--c); border-radius: 3px; padding: 2px 6px; }
+  font: 500 12.5px/1 var(--sign); color: #241a12; background: #efd9ae; border-radius: 2px; padding: 4px 8px; box-shadow: 0 2px 0 rgba(20,12,20,.55); }
 .spot.desk span { transform: translate(-50%, -100%); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.spot.person { border-color: transparent; } .spot.person span { transform: translate(-50%, 0); color: var(--c); }
-.spot:hover, .spot:focus-visible { background: color-mix(in srgb, var(--c) 16%, transparent); border: 2px solid #fff; outline: none; box-shadow: 0 0 16px var(--c); z-index: 2; }
-.spot:hover span, .spot:focus-visible span { background: var(--c); color: #070b1a; max-width: none; }
+.spot.person span { transform: translate(-50%, 0); background: var(--c); }
+.spot:hover, .spot:focus-visible { background: rgba(255, 224, 160, .16); border: 2px solid #ffe9c0; outline: none; z-index: 2; }
+.spot:hover span, .spot:focus-visible span { background: #fff; max-width: none; }
 .spot-list { display: none; gap: 6px; flex-wrap: wrap; }
-@media (max-width: 760px) { .spot span { display: none; } .spot-list { display: flex; } .page-head .doing { margin-left: 0; } }
-.switcher { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 8px; }
-.switcher .btn { border-color: var(--c); color: var(--c); background: none; letter-spacing: .04em; text-transform: none; }
-.switcher .btn[aria-current] { background: var(--c); color: #070b1a; }
-.thing-body { padding: 20px; border-color: var(--c); min-height: 240px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-.thing-body h4 { font: 700 12px var(--mono); color: var(--text-secondary); margin: 20px 0 6px; }
-.thing-body .hero { font-family: var(--mono); font-weight: 700; } .thing-body .delta { margin-bottom: 16px; }
-.q-big { font-size: 20px; line-height: 1.3; margin: 0 0 14px; } .lead { font-size: 14px; line-height: 1.5; margin: 0 0 14px; max-width: 75ch; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 18px; }
-.box { border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; background: rgba(5,8,26,.55); }
-.box small { display: block; font-size: 12px; color: var(--text-secondary); } .box b { font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.box b.ok { color: #4dff88; } .box b.bad { color: #ff8a9c; } .box b.up { color: var(--up-text); } .box b.down { color: var(--down-text); }
-.reason { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 system-ui, -apple-system, sans-serif; color: #c9d2f2; background: rgba(5,8,26,.55); border: 1px solid var(--border); border-radius: 4px; padding: 12px 14px; margin: 0; max-width: 90ch; }
-.sell-row { display: flex; align-items: center; gap: 8px; margin: 14px 0; } .btn:disabled { opacity: .5; cursor: default; }
-.scroll-x { overflow-x: auto; } .track-row { padding: 12px 0; border-top: 1px solid var(--grid); } .track-row:first-child { border-top: 0; padding-top: 0; } .track-row h3 { font-size: 14px; margin: 0; }
-.msgs.full { max-height: none; padding: 0; }
-
-/* comms */
-.comms { grid-area: comms; align-self: start; }
-.msgs { list-style: none; margin: 0; padding: 8px 10px; display: grid; gap: 10px; max-height: 560px; overflow: auto; }
-.msg { display: grid; grid-template-columns: 22px 1fr; gap: 1px 8px; }
-.msg .avatar { width: 22px; height: 22px; font-size: 10px; box-shadow: none; }
-.msg .who { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--c); }
-.msg .who time { color: var(--text-secondary); font-weight: 500; letter-spacing: 0; margin-left: 6px; }
-.msg p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #c9d2f2; overflow-wrap: anywhere; }
-
-/* bottom nav */
-.nav { grid-area: nav; display: flex; justify-content: center; gap: 4px; padding: 6px; flex-wrap: wrap; }
-.nav button {
-  display: grid; justify-items: center; gap: 2px; min-width: 92px; padding: 6px 10px; cursor: pointer;
-  background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text-secondary);
-  font: 700 10px var(--mono); letter-spacing: .12em; text-transform: uppercase;
+/* the elevator panel moves you between rooms */
+.switcher { padding: 12px 10px; display: grid; gap: 6px; justify-items: stretch; width: 218px; background: linear-gradient(100deg, #2f2834, #3a313c 45%, #2b2530); }
+.switcher .floor { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px 8px; align-items: center; padding: 5px 0; border-top: 1px solid #4a3f4c; }
+.switcher .floor:first-child { border-top: 0; } .switcher .floor-no { grid-row: span 2; text-align: center; }
+.switcher button { display: flex; align-items: center; gap: 9px; background: none; border: 0; padding: 4px; text-align: left; }
+.switcher button::before { content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--brass); background: #1b1620; }
+.switcher button:hover::before { background: #6d5632; }
+.switcher button[aria-current]::before { background: #ffd98c; box-shadow: 0 0 10px #ffc861; } .switcher button[aria-current] { color: #ffe3ab; }
+.doors { position: absolute; inset: 0; pointer-events: none; visibility: hidden; }
+.doors i { position: absolute; top: 0; bottom: 0; width: 50.2%; background: repeating-linear-gradient(90deg, #8d7448 0 3px, #a98c58 3px 26px, #b99b64 26px 40px); border: 0 solid #4d3c22; }
+.doors i:first-child { left: 0; border-right-width: 3px; } .doors i:last-child { right: 0; border-left-width: 3px; }
+.doors b { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); font: 500 44px/1 var(--sign); color: #ffd98c; background: #1b1620; padding: 10px 20px; border-radius: 3px; }
+.doors.open { animation: shown .95s; } .doors.open i:first-child { animation: left .55s .4s both cubic-bezier(.6, 0, .3, 1); } .doors.open i:last-child { animation: right .55s .4s both cubic-bezier(.6, 0, .3, 1); } .doors.open b { animation: fade .25s .35s both; }
+@keyframes shown { 0%, 99% { visibility: visible; } } @keyframes left { to { transform: translateX(-101%); } } @keyframes right { to { transform: translateX(101%); } } @keyframes fade { to { opacity: 0; } }
+@media (max-width: 1080px) {
+  .room-body { grid-template-columns: minmax(0, 1fr); } .scene-box { margin: 0 auto; }
+  .switcher { width: auto; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .switcher .floor { border: 0; align-items: start; }
 }
-.nav button i { font-style: normal; font-size: 16px; color: var(--text-primary); }
-.nav button:hover { border-color: var(--border); color: var(--text-primary); }
-.nav button.help i { color: #ff5470; }
-.help-text { max-width: 760px; margin: 0 auto; padding: 0 14px 12px; font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+@media (max-width: 760px) { .spot span { display: none; } .spot { border-color: rgba(255,233,192,.5); } .spot-list { display: flex; } .page-head .doing { margin-left: 0; } .stats { margin-left: 0; } }
 
-@media (prefers-reduced-motion: reduce) { .room.alert { animation: none; } .room, .room:hover { transition: none; transform: none; } }
+.thing-body { padding: 24px; border-top-color: var(--c); min-height: 240px; }
+.thing-body h4 { font: 500 15px var(--sign); margin: 22px 0 8px; } .thing-body .delta { margin-bottom: 18px; }
+.q-big { font: 500 25px/1.2 var(--sign); margin: 0 0 16px; max-width: 40ch; } .lead { font-size: 15px; line-height: 1.5; margin: 0 0 14px; max-width: 70ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 22px; margin-bottom: 22px; }
+.box { border-left: 2px solid var(--c, var(--brass)); padding: 1px 0 1px 11px; }
+.box small { display: block; font-size: 12.5px; color: var(--text-secondary); } .box b { font: 500 18px/1.25 var(--sign); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.box b.ok, .box b.up { color: var(--up-text); } .box b.bad, .box b.down { color: var(--down-text); }
+.reason { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--text); background: var(--sunk); border-radius: 3px; padding: 14px 18px; margin: 0; max-width: 80ch; }
+.sell-row { display: flex; align-items: center; gap: 8px; margin: 16px 0; }
+.track-row { padding: 14px 0; border-top: 1px solid var(--grid); } .track-row:first-child { border-top: 0; padding-top: 0; } .track-row h3 { font-size: 15px; font-weight: 600; margin: 0; }
 
-/* dashboard sheet */
-.dash {
-  position: fixed; inset: 0; overflow: auto; z-index: 10; background: var(--page);
-  padding: 24px clamp(16px, 3vw, 40px) 48px;
-}
-.dash.opening { animation: zoom-in .38s cubic-bezier(.2,.7,.2,1); }
-@keyframes zoom-in { from { transform: scale(.18); opacity: 0; border-radius: 40px; } to { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dash.opening { animation: none; } }
-
-.dash h1, .dash h2 { font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; }
-.dash h1 { font-size: 16px; } .dash h2 { font-size: 12.5px; color: #cfd8ff; }
-.dash .card { border-radius: 6px; background: linear-gradient(180deg, #111a38, #0d1530); box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
-.dash .hero { font-family: var(--mono); font-weight: 700; letter-spacing: -.02em; }
-.dash button { font-family: var(--mono); font-size: 12px; background: #16204a; border-color: #3b4f9a; border-radius: 4px; }
-.dash button:hover { background: #1d2a5e; }
-.dash .badge { font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; border-radius: 3px; }
-#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none; }
+/* ---------- the full dashboard ---------- */
+.dash { position: fixed; inset: 0; overflow: auto; z-index: 10; padding: 16px clamp(12px, 2.4vw, 36px) 40px; }
+.dash header { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 18px; }
+.dash.opening { animation: rise .35s cubic-bezier(.2, .7, .2, 1); } @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none; z-index: 20; }
+@media (prefers-reduced-motion: reduce) { .room.alert::after, .dash.opening, .doors.open, .doors.open * { animation: none; } }
 </style>
 </head>
 <body>
 <div class="viz-root">
+  <canvas id="city" aria-hidden="true"></canvas>
   <main class="station" id="station">
-    <section class="panel topbar" aria-label="Station status">
-      <div class="brand"><span class="logo" aria-hidden="true">◆</span>
-        <div><div>Paper Desk Station</div>
-          <div class="brand-sub"><span class="online" id="st-online">Station online</span><span class="paper-badge">Paper only · no real orders</span></div></div></div>
-      <div class="stats">
-        <div class="stat"><small>Equity</small><b id="st-equity">–</b></div>
-        <div class="stat"><small>P&amp;L</small><b id="st-pnl">–</b></div>
-        <div class="stat"><small>Cash</small><b id="st-cash">–</b></div>
-        <div class="stat"><small>Trades today</small><b id="st-trades">–</b></div>
-        <div class="stat"><small>Exposure</small><b id="st-exposure">–</b></div>
-        <div class="stat"><small>Next run</small><b id="st-next">–</b></div>
+    <section class="panel topbar" aria-label="Status">
+      <div class="sign">
+        <div><div class="brand">The Paper Desk</div>
+          <div class="brand-sub"><span class="online" id="st-online">Open</span><span>Paper only, no real orders</span></div></div>
+        <div class="stats">
+          <div class="stat"><small>Equity</small><b id="st-equity">–</b></div>
+          <div class="stat"><small>P&amp;L</small><b id="st-pnl">–</b></div>
+          <div class="stat"><small>Cash</small><b id="st-cash">–</b></div>
+          <div class="stat"><small>Trades today</small><b id="st-trades">–</b></div>
+          <div class="stat"><small>Exposure</small><b id="st-exposure">–</b></div>
+          <div class="stat"><small>Next run</small><b id="st-next">–</b></div>
+        </div>
+        <div class="actions"><button class="btn primary" id="st-open">Full dashboard</button>
+        <button class="btn danger" id="st-kill">Halt</button></div>
       </div>
-      <div class="actions"><button class="btn primary" id="st-open">Dashboard ↗</button>
-      <button class="btn danger" id="st-kill">Halt</button></div>
-    </section>
-
-    <aside class="panel crew" aria-label="Crew">
-      <div class="panel-title">Crew <span class="count" id="crew-count"></span></div>
-      <ul class="crew-list" id="crew-list"></ul>
-    </aside>
-
-    <section class="panel map-wrap" aria-label="Station map. Each room is one part of the trading agent.">
-      <div class="map" id="map"></div>
-    </section>
-
-    <aside class="panel comms" aria-label="Comms: the agent's latest decisions">
-      <div class="panel-title">Station comms <span class="count" id="comms-count"></span></div>
-      <ul class="msgs" id="msgs"></ul>
-    </aside>
-
-    <nav class="panel nav" aria-label="Sections">
-      <button data-go="sec-overview"><i aria-hidden="true">◈</i>Overview</button>
-      <button data-go="sec-positions"><i aria-hidden="true">▤</i>Positions</button>
-      <button data-go="sec-decisions"><i aria-hidden="true">☰</i>Decisions</button>
-      <button data-go="sec-trades"><i aria-hidden="true">⇄</i>Trades</button>
-      <button data-go="sec-guardrails"><i aria-hidden="true">▣</i>Guardrails</button>
-      <button class="help" id="help-btn" aria-expanded="false" aria-controls="help-text"><i aria-hidden="true">?</i>Help</button>
-    </nav>
-    <p class="help-text" id="help-text" hidden style="grid-column:1/-1">
+      <nav class="nav" aria-label="Sections">
+        <button data-go="sec-overview">Overview</button>
+        <button data-go="sec-positions">Positions</button>
+        <button data-go="sec-decisions">Decisions</button>
+        <button data-go="sec-trades">Trades</button>
+        <button data-go="sec-guardrails">Guardrails</button>
+        <button id="help-btn" aria-expanded="false" aria-controls="help-text">How it works</button>
+      </nav>
+    <p class="help-text" id="help-text" hidden>
       Each room is one part of your paper-trading agent, and each crew member is the job it does.
       Every two hours <b>Dispatch</b> starts a run: <b>Scout</b> searches Polymarket for the current topic,
       <b>Oracle</b> (the LLM) estimates a probability, <b>Warden</b> enforces your limits, and <b>Broker</b> fills the paper order.
       <b>Sentry</b> applies stop-loss and take-profit, <b>Clerk</b> settles resolved markets and keeps the logs, and
-      <b>Keeper</b> holds the cash. Click a room to step inside, then click anything in it to see just that. Press Escape to step back out. Nothing here trades real money.
+      <b>Keeper</b> holds the cash. Click a room to step inside, then click anything in it to see just that. Press Escape to step back out.
+      <b>Lights:</b> a bright room had work in the latest run; a dim one was quiet; halting trading turns the whole building dark.
+      <b>Sky:</b> it follows your clock. It's clear while your account is above its starting balance, cloudy close to it, and raining below it.
+      Nothing here trades real money.
     </p>
+    </section>
+
+    <section class="map-wrap" aria-label="The building. Each room is one part of the trading agent.">
+      <div class="map" id="map"><canvas id="tower" width="340" height="290" aria-hidden="true"></canvas></div>
+    </section>
+
+    <div class="side">
+      <aside class="panel board" aria-label="Crew directory">
+        <h2>Directory</h2>
+        <ul class="crew-list" id="crew-list"></ul>
+      </aside>
+      <aside class="panel wire" aria-label="The agent's latest decisions">
+        <h2>On the wire <span class="count" id="comms-count"></span></h2>
+        <ul class="msgs" id="msgs"></ul>
+      </aside>
+    </div>
   </main>
 
   <main class="room-page" id="room-page" hidden>
     <section class="panel page-head">
-      <button class="btn" id="rp-back">← Back to station</button>
+      <button class="btn" id="rp-back">← Back to the building</button>
       <span class="avatar" id="rp-avatar" aria-hidden="true"></span>
       <div><h2 id="rp-name" tabindex="-1"></h2><p class="sub" id="rp-role"></p></div>
       <p class="doing" id="rp-line"></p>
     </section>
-    <div class="scene-box"><canvas id="scene" width="240" height="135" aria-hidden="true"></canvas><div id="spots"></div></div>
+    <div class="room-body">
+      <div class="scene-box"><canvas id="scene" width="240" height="135" aria-hidden="true"></canvas><div id="spots"></div>
+        <div class="doors" id="doors" aria-hidden="true"><i></i><i></i><b id="doors-no"></b></div></div>
+      <nav class="panel switcher" id="switcher" aria-label="Elevator: other rooms"></nav>
+    </div>
     <div class="spot-list" id="spot-list"></div>
-    <nav class="panel switcher" id="switcher" aria-label="Other rooms"></nav>
   </main>
 
   <main class="thing-page" id="thing-page" hidden>
@@ -335,10 +294,10 @@ tr.detail td { background: var(--wash); white-space: pre-wrap; font-size: 12px; 
   </main>
 
   <div id="dash" class="dash" hidden role="dialog" aria-modal="true" aria-label="Trading dashboard">
-  <header>
-    <button id="back">← Back to station</button>
-    <h1>Paper trading</h1>
-    <span class="badge">Paper only · no real orders</span>
+  <header class="panel">
+    <button id="back">← Back to the building</button>
+    <h1>Full dashboard</h1>
+    <span class="label">Paper only, no real orders</span>
     <span id="kill-chip"></span>
     <span class="spacer"></span>
     <span class="label" id="updated"></span>
@@ -539,7 +498,7 @@ function drawDeployed(wrap = $("deployed-chart"), H = 240) {
   for (let i = 0; i <= ticks; i++) {
     const t = t0 + (t1 - t0) * i / ticks;
     el("text", {x: x(t), y: H - 8, "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle", class: "tick"}, svg)
-      .textContent = new Date(t * 1000).toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"});
+      .textContent = new Date(t * 1000).toLocaleString(undefined, t1 - t0 > 86400 ? {month: "short", day: "numeric", hour: "numeric"} : {hour: "numeric", minute: "2-digit"});
   }
 
   // step path: 0 before the first trade, held flat until now
@@ -732,8 +691,7 @@ function nextRun(sched, now = new Date()) {
   return next == null ? "tmrw " + label : label;
 }
 
-/* --- pixel drawing kit (rooms are 96 x 60 "pixels", scaled up crisp) --- */
-const RW = 96, RH = 60;
+/* --- pixel drawing kit --- */
 function R(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
 function mix(hex, to, f) {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
@@ -747,7 +705,7 @@ const GLYPHS = {
   "%": "100001010100001", ":": "000010000010000", "+": "000010111010000", "-": "000000111000000",
   "/": "001001010100100", "A": "010101111101101", "M": "101111111101101", "P": "110101110100100",
   "H": "101101111101101", "L": "100100100100111", "T": "111010010010010", "E": "111100110100111",
-  "D": "110101101101110", "Z": "111001010100111", "O": "111101101101111", "F": "111100110100100",
+  "D": "110101101101110", "Z": "111001010100111", "O": "111101101101111", "U": "101101101101111", "B": "110101110101110", "I": "111010010010111", "R": "110101110101101", "F": "111100110100100",
   "N": "110101101101101", "S": "011100010001110", " ": "000000000000000",
 };
 function ptext(c, str, x, y, col, s = 1) {
@@ -755,63 +713,13 @@ function ptext(c, str, x, y, col, s = 1) {
   for (const ch of String(str).toUpperCase()) {
     const g = GLYPHS[ch] || GLYPHS[" "];
     for (let i = 0; i < 15; i++) if (g[i] === "1") c.fillRect(x + (i % 3) * s, y + Math.floor(i / 3) * s, s, s);
+    if (ch === "$") { c.fillRect(x + s, y - s, s, s); c.fillRect(x + s, y + 5 * s, s, s); }
     x += 4 * s;
   }
 }
 const ptextW = (str, s = 1) => String(str).length * 4 * s - s;
 function sprite(c, rows, x, y, pal) {
   rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const k = pal[row[i]]; if (k) R(c, x + i, y + j, 1, 1, k); } });
-}
-/* crew, seen from behind (they face the wall screens) */
-const CREW_BACK = {
-  stand: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "BBBBBBB", "S.BBB.S", "..BBB..", "..P.P..", "..P.P.."],
-  typeA: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "SBBBBBS", "..BBB..", "..BBB..", "..P.P..", "..P.P.."],
-  typeB: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", "SBBBBBS", ".BBBBB.", "..BBB..", "..BBB..", "..P.P..", "..P.P.."],
-  walkA: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "BBBBBBB", "S.BBB.S", "..BBB..", ".P...P.", ".P...P."],
-  walkB: ["..HHH..", ".HHHHH.", ".HHHHH.", "..HHH..", ".BBBBB.", "BBBBBBB", "S.BBB.S", "..BBB..", "...P...", "...P..."],
-  sleep: [".......", ".......", "...HHH.", "..HHHHH", ".BBHHHH", "BBBBBHH", "S.BBB.S", "..BBB..", "..P.P..", "..P.P.."],
-};
-function crew(c, x, y, suit, hair, pose, t) {
-  const pal = {H: hair, B: suit, S: "#f2c29b", P: "#1b2238"};
-  let rows = CREW_BACK.stand;
-  if (pose === "type") rows = t % 2 ? CREW_BACK.typeA : CREW_BACK.typeB;
-  if (pose === "walk") rows = t % 2 ? CREW_BACK.walkA : CREW_BACK.walkB;
-  if (pose === "sleep") rows = CREW_BACK.sleep;
-  R(c, x, y + 10, 7, 1, "rgba(0,0,0,.35)");
-  sprite(c, rows, x, y, pal);
-  if (pose === "sleep") {
-    const k = t % 6;
-    ptext(c, "Z", x + 7 + k, y - 3 - k, "#9fb4ff");
-    if (k > 2) ptext(c, "Z", x + 11 + k, y - 7 - k, "#6f86d8");
-  }
-}
-function room(c, r) {           // back wall, neon trim, tiled floor
-  R(c, 0, 0, RW, RH, r.floor[0]);
-  for (let y = 16; y < RH; y += 4) for (let x = (y / 4) % 2 ? 0 : 4; x < RW; x += 8) R(c, x, y, 4, 4, r.floor[1]);
-  R(c, 0, 0, RW, 15, r.wall);
-  R(c, 0, 14, RW, 1, mix(r.color, "#000000", .35));
-  R(c, 0, 15, RW, 1, "#05070f");
-  for (let x = 2; x < RW; x += 12) R(c, x, 2, 1, 1, mix(r.wall, "#ffffff", .12));
-}
-function wallScreen(c, x, y, w, h, glow, t, kind = "bars") {
-  R(c, x - 1, y - 1, w + 2, h + 2, "#05070f");
-  R(c, x, y, w, h, mix(glow, "#000000", .82));
-  if (kind === "bars") for (let i = 0; i < w - 2; i += 2) {
-    const v = 1 + ((i * 7 + t * 3) % (h - 2));
-    R(c, x + 1 + i, y + h - 1 - v, 1, v, mix(glow, "#000000", .25));
-  }
-  if (kind === "lines") for (let j = 1; j < h - 1; j += 2) R(c, x + 1, y + j, ((j * 5 + t * 2) % (w - 2)) + 1, 1, mix(glow, "#000000", .3));
-}
-function desk(c, x, y, w, col = "#2a3358") {
-  R(c, x, y, w, 4, col); R(c, x, y, w, 1, mix(col, "#ffffff", .25)); R(c, x + 1, y + 4, 1, 3, "#05070f"); R(c, x + w - 2, y + 4, 1, 3, "#05070f");
-}
-function plant(c, x, y) {
-  R(c, x + 1, y + 5, 4, 3, "#8a4b2a"); R(c, x, y + 2, 2, 3, "#2fae5b"); R(c, x + 2, y, 2, 5, "#3fd172"); R(c, x + 4, y + 2, 2, 3, "#2fae5b");
-}
-function lamp(c, x, y, on, t) {
-  R(c, x, y, 5, 3, "#3a1018");
-  if (on) { const a = t % 2; R(c, x + 1, y, 3, 2, a ? "#ff5470" : "#ff9aa9"); R(c, x - 6, y + 3, 17, 1, a ? "rgba(255,84,112,.35)" : "rgba(255,84,112,.15)"); }
-  else R(c, x + 1, y, 3, 2, "#5a1d28");
 }
 function circle(c, cx, cy, r, col, fill = false) {
   for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
@@ -854,236 +762,287 @@ function stationState() {
 
 /* --- the rooms --- */
 const ROOMS = [
-  {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#35d7ff", floor: ["#132c44", "#17344f"], wall: "#0c1d30",
+  {id: "scout", name: "Scout Bay", crew: "Scout", role: "Market search", color: "#74c9c6", floor: ["#6b4a35", "#75523b"], wall: "#27474c", paper: ["#2f5357", "#356065"], gear: "",
    info: "Each run searches the 300 most-traded Polymarket events that resolve within 30 days, for the current topic, and shortlists 20 markets. It skips markets you already hold, markets it passed on in the last 24 hours, and long shots under 5¢ or over 95¢.",
    pill: (S) => S.topic,
    line: (S) => S.halted ? "Asleep: trading halted" : `Scanning ${S.topic} markets` + (S.lastRunTs ? ` · last run ${ago(S.lastRunTs)}` : ""),
-   rows: (S) => [["Topic", S.topic], ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Next run", S.next], ["Rotation", "every 2h"]],
-   draw(c, t, S) {
-     room(c, this);
-     wallScreen(c, 6, 3, 20, 9, this.color, t, "lines"); wallScreen(c, 30, 3, 14, 9, this.color, t);
-     desk(c, 6, 17, 38); R(c, 10, 15, 6, 2, "#0c1d30"); R(c, 30, 15, 8, 2, "#0c1d30");
-     crew(c, 21, 22, this.color, HAIR[0], S.halted ? "sleep" : "type", t);
-     const cx = 72, cy = 34, r = 15;
-     circle(c, cx, cy, r, "#0a3a4a", true); circle(c, cx, cy, r, mix(this.color, "#000000", .3));
-     circle(c, cx, cy, 10, "#11586c"); circle(c, cx, cy, 5, "#11586c");
-     R(c, cx - r, cy, 2 * r + 1, 1, "#11586c"); R(c, cx, cy - r, 1, 2 * r + 1, "#11586c");
-     if (!S.halted) {
-       const a = (REDUCED ? 1 : t * 0.35);
-       for (let k = 5; k >= 0; k--) line(c, cx, cy, cx + Math.cos(a - k * .12) * (r - 1), cy + Math.sin(a - k * .12) * (r - 1), mix(this.color, "#0a3a4a", k / 6));
-       [[0.8, 8], [2.6, 12], [4.4, 6]].forEach(([b, d]) => {
-         const lit = ((a - b) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) < 1.2;
-         R(c, cx + Math.cos(b) * d, cy + Math.sin(b) * d, 2, 2, lit ? "#ffffff" : "#1f7f96");
-       });
-     }
-     plant(c, 2, 44);
-   }},
-  {id: "oracle", name: "Oracle Lab", crew: "Oracle", role: "LLM forecaster", color: "#ff4fd8", floor: ["#33163b", "#3c1c45"], wall: "#220e28",
+   rows: (S) => [["Topic", S.topic], ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Next run", S.next], ["Rotation", "every 2h"]]},
+  {id: "oracle", name: "Oracle Lab", crew: "Oracle", role: "LLM forecaster", color: "#dd93d3", floor: ["#4d2f3f", "#573648"], wall: "#42263f", paper: ["#5a3450", "#643c5a"], gear: "glasses",
    info: "The language model reads the shortlisted markets and estimates the probability of one outcome. It buys only when its estimate beats the market price by at least 2 points. If it thinks an outcome is overpriced, it buys the other side instead. Estimates more than 3× the market price, or more than 25 points away, are skipped as implausible.",
    pill: (S) => S.estimate ? `${pctf(S.estimate.llm_price)} vs ${pctf(marketPriceOf(S.estimate))}` : "idle",
    line: (S) => S.halted ? "Asleep: trading halted" : S.estimate ? `Rated “${short(S.estimate.question, 34)}” ${pctf(S.estimate.llm_price)} vs market ${pctf(marketPriceOf(S.estimate))}` : "Waiting for the next run",
    rows: (S) => [["Last estimate", S.estimate ? pctf(S.estimate.llm_price) : "–"], ["Market price", S.estimate ? pctf(marketPriceOf(S.estimate)) : "–"],
-                 ["Estimates today", String(S.estimatesToday)], ["Verdict", S.estimate ? (STATUS[S.estimate.status] || [, , S.estimate.status])[2] : "–"]],
-   draw(c, t, S) {
-     room(c, this);
-     wallScreen(c, 34, 2, 28, 11, this.color, t, "none");
-     if (S.estimate) {
-       const a = Math.round(S.estimate.llm_price * 100), b = Math.round((marketPriceOf(S.estimate) ?? 0) * 100);
-       ptext(c, a + "%", 36, 4, "#ffb3f0"); ptext(c, b + "%", 36 + ptextW(a + "%") + 4, 4, "#8e6aa0");
-       R(c, 36, 10, Math.min(24, a / 4), 1, "#ff4fd8"); R(c, 36, 11, Math.min(24, b / 4), 1, "#8e6aa0");
-     }
-     for (let i = 0; i < 4; i++) { R(c, 4, 4 + i * 3, 22, 1, "#3d2240"); [["#4dff88"], ["#35d7ff"], ["#ffd23f"]].forEach(([k], j) => R(c, 6 + j * 6 + i, 2 + i * 3, 2, 2, k)); }
-     const pulse = REDUCED ? 0 : (t % 6 < 3 ? t % 3 : 3 - (t % 3));
-     R(c, 44, 44, 9, 6, "#4a2450"); R(c, 42, 49, 13, 2, "#2c1430");
-     circle(c, 48, 36, 7 + (pulse > 1 ? 1 : 0), mix(this.color, "#000000", .55), true);
-     circle(c, 48, 36, 6, mix(this.color, "#ffffff", .15 * pulse), true);
-     R(c, 45, 33, 2, 2, "#ffffff");
-     if (!S.halted) for (let k = 0; k < 4; k++) R(c, 48 + Math.round(Math.cos(t * .7 + k * 1.6) * 11), 36 + Math.round(Math.sin(t * .7 + k * 1.6) * 7), 1, 1, "#ffd6f7");
-     desk(c, 6, 20, 22); R(c, 10, 18, 6, 2, "#220e28");
-     crew(c, 13, 24, this.color, HAIR[1], S.halted ? "sleep" : "type", t);
-     plant(c, 86, 44);
-   }},
-  {id: "risk", name: "Risk Office", crew: "Warden", role: "Guardrails", color: "#ff9a3c", floor: ["#38230f", "#422a13"], wall: "#25170a",
+                 ["Estimates today", String(S.estimatesToday)], ["Verdict", S.estimate ? (STATUS[S.estimate.status] || [, , S.estimate.status])[2] : "–"]]},
+  {id: "risk", name: "Risk Office", crew: "Warden", role: "Guardrails", color: "#f3a65a", floor: ["#5c4330", "#664b36"], wall: "#54382a", paper: ["#7a5238", "#845b40"], gear: "beard",
    info: "Every order passes the guard: kill switch, price between 1¢ and 99¢, max per trade, trades per day, daily loss, total exposure, and caps per market and per event. Anything over a limit is refused and logged.",
    pill: (S) => `${S.L.trades_today}/${S.L.max_trades_per_day} trades`,
    line: (S) => S.halted ? "Kill switch is ON: all trading stopped" : S.refusedRecent ? `Blocked a buy: ${short(S.refusedRecent.reason, 48)}` : `All limits clear · ${S.L.trades_today}/${S.L.max_trades_per_day} trades · $${Math.round(S.L.exposure)}/$${Math.round(S.L.max_open_exposure_usd)} exposure`,
    rows: (S) => [["Trades today", `${S.L.trades_today} / ${S.L.max_trades_per_day}`], ["Exposure", `${usd(S.L.exposure, 0)} / ${usd(S.L.max_open_exposure_usd, 0)}`],
-                 ["Loss today", `${usd(S.L.realized_loss_today)} / ${usd(S.L.max_daily_loss_usd, 0)}`], ["Refused today", String(S.refusedToday)]],
-   draw(c, t, S) {
-     room(c, this);
-     const meters = [[S.L.trades_today / S.L.max_trades_per_day, "T"], [S.L.exposure / S.L.max_open_exposure_usd, "E"], [S.L.realized_loss_today / S.L.max_daily_loss_usd, "L"]];
-     meters.forEach(([v, k], i) => {
-       const x = 6 + i * 11; v = Math.max(0, Math.min(1, v));
-       R(c, x, 2, 7, 11, "#05070f"); R(c, x + 1, 3, 5, 9, "#1a1208");
-       const h = Math.round(9 * v), col = v >= .9 ? "#ff5470" : v >= .6 ? "#ffd23f" : "#4dff88";
-       R(c, x + 1, 12 - h, 5, h, col);
-     });
-     lamp(c, 44, 3, !!S.refusedRecent || S.halted, t);
-     wallScreen(c, 56, 3, 30, 9, this.color, t, "lines");
-     desk(c, 50, 20, 34); R(c, 58, 18, 8, 2, "#25170a");
-     R(c, 74, 18, 4, 2, "#c0392b"); R(c, 75, 16, 2, 2, "#7a4a1f");   // stamp
-     crew(c, 63, 24, this.color, HAIR[3], S.halted ? "sleep" : "type", t);
-     for (let x = 6; x < 40; x += 6) { R(c, x, 40, 2, 9, "#7a5a2a"); }
-     R(c, 4, 42, 38, 2, (S.halted || S.refusedRecent) && t % 2 ? "#ff5470" : "#ffb35c");    // the gate
-   }},
-  {id: "mission", name: "Mission Control", crew: "Dispatch", role: "Scheduler", color: "#2ee6c5", floor: ["#10333a", "#143c43"], wall: "#0a2226",
+                 ["Loss today", `${usd(S.L.realized_loss_today)} / ${usd(S.L.max_daily_loss_usd, 0)}`], ["Refused today", String(S.refusedToday)]]},
+  {id: "mission", name: "Mission Control", crew: "Dispatch", role: "Scheduler", color: "#8ed3a8", floor: ["#4a4a3c", "#535344"], wall: "#2e4a3d", paper: ["#3d6150", "#446b59"], gear: "headset",
    info: "A schedule starts one paper run every 2 hours from 8 AM to 10 PM. Each run first checks exits and settlements, then looks for one new trade. Errors are retried up to 3 times and logged.",
    pill: (S) => "next " + S.next,
    line: (S) => S.halted ? "Runs paused: kill switch on" : S.lastError && Date.now() / 1000 - S.lastError.ts < 7200 ? `Snag: ${short(S.lastError.error || S.lastError.reason || "", 46)}` : `Next run ${S.next} · every 2h, 8 AM–10 PM`,
    rows: (S) => [["Next run", S.next], ["Schedule", data.schedule && data.schedule.installed ? "8 AM–10 PM, 2h" : "not installed"],
-                 ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Last error", S.lastError ? ago(S.lastError.ts) : "none"]],
-   draw(c, t, S) {
-     room(c, this);
-     const now = new Date(), cx = 12, cy = 7;
-     circle(c, cx, cy, 6, "#e6fff9", true); circle(c, cx, cy, 6, "#0a2226");
-     const hA = ((now.getHours() % 12) + now.getMinutes() / 60) / 12 * 2 * Math.PI - Math.PI / 2, mA = now.getMinutes() / 60 * 2 * Math.PI - Math.PI / 2;
-     line(c, cx, cy, cx + Math.cos(mA) * 5, cy + Math.sin(mA) * 5, "#0a2226"); line(c, cx, cy, cx + Math.cos(hA) * 3, cy + Math.sin(hA) * 3, "#e0405a");
-     const hrs = (data.schedule && data.schedule.hours) || [], h = now.getHours();
-     hrs.forEach((x, i) => R(c, 24 + i * 5, 4, 4, 6, x <= h ? "#1d5a55" : this.color));
-     wallScreen(c, 66, 2, 26, 11, this.color, t, "none");
-     ptext(c, S.next.replace("tmrw ", ""), 68, 5, "#b8fff2");
-     desk(c, 30, 20, 40); R(c, 36, 18, 8, 2, "#0a2226"); R(c, 54, 18, 8, 2, "#0a2226");
-     crew(c, 46, 24, this.color, HAIR[4], S.halted ? "sleep" : "type", t);
-     R(c, 76, 38, 10, 14, "#1b2238"); for (let j = 0; j < 5; j++) R(c, 78, 40 + j * 2, 1, 1, (t + j) % 3 ? "#2ee6c5" : "#0d4a42");   // server
-     plant(c, 3, 44);
-   }},
-  {id: "command", name: "Command Deck", crew: "Captain", role: "You", color: "#5b8cff", floor: ["#18214a", "#1d2856"], wall: "#0e1534",
+                 ["Last run", S.lastRunTs ? ago(S.lastRunTs) : "never"], ["Last error", S.lastError ? ago(S.lastError.ts) : "none"]]},
+  {id: "command", name: "Command Deck", crew: "Captain", role: "You", color: "#f0cf8f", floor: ["#5f3d2c", "#694533"], wall: "#33304f", paper: ["#403a60", "#484269"], gear: "",
    pill: (S) => usd(S.s.equity),
    info: "The Command Deck is yours. The big screen shows the account, the console opens the full dashboard, and the switch on the right halts all paper trading.",
    rows: (S) => [["Equity", usd(S.s.equity)], ["Open positions", String(S.s.open_positions)], ["Trades today", `${S.L.trades_today} of ${S.L.max_trades_per_day}`], ["Next run", S.next]],
-   line: (S) => S.halted ? "Halted trading from the deck" : "Watching the whole station",
-   draw(c, t, S) {
-     room(c, this);
-     R(c, 8, 1, 80, 13, "#05070f"); R(c, 9, 2, 78, 11, "#0a1440");
-     const eq = S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2);
-     ptext(c, eq, 11, 4, "#cfe0ff");
-     const up = S.pnl == null || S.pnl >= 0, ch = (up ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%";
-     const chX = 11 + ptextW(eq) + 5;
-     ptext(c, ch, chX, 4, up ? "#4dff88" : "#ff8a9c");
-     const pts = data.deployed_series, gx = chX + ptextW(ch) + 4, gw = 85 - gx;
-     if (pts.length > 1 && gw > 8) {
-       const t0 = pts[0].ts, t1 = Math.max(data.now, pts[pts.length - 1].ts + 1), vmax = Math.max(S.L.max_open_exposure_usd, ...pts.map(p => p.deployed)) || 1;
-       let px = gx, py = 12;
-       pts.concat([{ts: t1, deployed: pts[pts.length - 1].deployed}]).forEach(p => {
-         const x = gx + (p.ts - t0) / (t1 - t0) * gw, y = 12 - p.deployed / vmax * 8;
-         line(c, px, py, x, py, "#5b8cff"); line(c, x, py, x, y, "#5b8cff"); px = x; py = y;
-       });
-     }
-     if (S.halted) { R(c, 9, 2, 78, 11, "#3a0d16"); ptext(c, "HALTED", 48 - ptextW("HALTED") / 2, 5, "#ff8a9c"); }
-     desk(c, 26, 22, 44, "#26306a");
-     for (let i = 0; i < 5; i++) R(c, 30 + i * 8, 23, 5, 1, ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8"][i]);
-     circle(c, 48, 42, 11, "#26306a"); if (!S.halted && !REDUCED) circle(c, 48, 42, 11 + (t % 3 === 0 ? 1 : 0), "#3a4ba0");
-     R(c, 44, 33, 9, 10, "#0b0f22"); R(c, 45, 34, 7, 1, "#3a4ba0");          // captain's chair
-     crew(c, 45, 27, "#5b8cff", HAIR[8], S.halted ? "sleep" : "type", t);
-     plant(c, 3, 44); plant(c, 87, 44);
-   }},
-  {id: "trading", name: "Trading Floor", crew: "Broker", role: "Paper fills", color: "#4dff88", floor: ["#123322", "#163c28"], wall: "#0b2214",
+   line: (S) => S.halted ? "Halted trading from the deck" : "Watching the whole building"},
+  {id: "trading", name: "Trading Floor", crew: "Broker", role: "Paper fills", color: "#86cc72", floor: ["#5a4632", "#644f39"], wall: "#2d4a3a", paper: ["#466a4c", "#4e7454"], gear: "",
    info: "Approved orders fill on paper at the best ask in Polymarket's live order book; sells fill at the best bid. One screen here per open position: green is up, red is down.",
    pill: (S) => `${S.s.open_positions} open`,
    line: (S) => S.halted ? "Asleep: trading halted" : S.lastFill ? `Filled ${S.lastFill.outcome || ""} “${short(S.lastFill.question, 30)}” ${ago(S.lastFill.ts)}` : "No fills yet",
-   rows: (S) => [["Open positions", String(S.s.open_positions)], ["Unrealized", signed(S.s.unrealized_pnl)], ["Fills today", String(S.fillsToday)], ["Invested", usd(S.s.cost_basis)]],
-   draw(c, t, S) {
-     room(c, this);
-     for (let x = 4; x < 92; x += 4) { const h = (x * 13 + t * 5) % 7; R(c, x, 10 - h, 2, h + 1, (x + t) % 3 ? "#2a8a4c" : "#ff5470"); }   // ticker wall
-     R(c, 2, 12, 92, 1, "#05070f");
-     const pos = data.positions.slice(0, 6);
-     pos.forEach((p, i) => {
-       const x = 6 + (i % 3) * 30, y = 20 + Math.floor(i / 3) * 19, up = (p.pnl || 0) >= 0, col = up ? "#4dff88" : "#ff5470";
-       R(c, x + 2, y - 6, 12, 7, "#05070f"); R(c, x + 3, y - 5, 10, 5, mix(col, "#000000", .8));
-       for (let k = 0; k < 9; k++) R(c, x + 3 + k, y - 2 - Math.round(((up ? k : 9 - k) / 9) * 3 + ((k * 7 + t) % 2)), 1, 1, col);
-       desk(c, x, y + 1, 18);
-       crew(c, x + 5, y + 4, this.color, HAIR[(i + 2) % HAIR.length], S.halted ? "sleep" : (i === 0 ? "type" : (t + i) % 4 ? "type" : "stand"), t + i);
-     });
-     if (!pos.length) ptext(c, "NO POSITIONS", 48 - ptextW("NO POSITIONS") / 2, 34, "#2a8a4c");
-   }},
-  {id: "archive", name: "Archive", crew: "Clerk", role: "Logs & settlement", color: "#a685ff", floor: ["#241c42", "#2b224e"], wall: "#17112d",
+   rows: (S) => [["Open positions", String(S.s.open_positions)], ["Unrealized", signed(S.s.unrealized_pnl)], ["Fills today", String(S.fillsToday)], ["Invested", usd(S.s.cost_basis)]]},
+  {id: "archive", name: "Archive", crew: "Clerk", role: "Logs & settlement", color: "#a9aef0", floor: ["#3f3b45", "#47434d"], wall: "#34303c", paper: ["#4a4452", "#57505f"], gear: "",
    info: "Every decision and every paper trade is appended to a JSONL log, and the account is rebuilt from that log on start-up. When a market resolves, its positions are settled at $1 or $0 a share.",
    pill: (S) => `${S.D.length} entries`,
    line: (S) => S.halted ? "Asleep: trading halted" : S.lastExit ? `${S.lastExit.status === "settled" ? "Settled" : "Recorded a sale of"} “${short(S.lastExit.question, 30)}”` : `${S.D.length} decisions and ${data.trades.length} trades on file`,
-   rows: (S) => [["Decisions", String(S.D.length)], ["Trades", String(data.trades.length)], ["Realized P&L", signed(S.s.realized_pnl)], ["Settled", String(data.trades.filter(r => r.side === "SETTLE").length)]],
-   draw(c, t, S) {
-     room(c, this);
-     const n = S.D.length + data.trades.length, cols = ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8", "#ff9a3c", "#e6ebff"];
-     for (let sh = 0; sh < 3; sh++) {
-       R(c, 4, 3 + sh * 4, 88, 1, "#5a4a8a");
-       for (let b = 0; b < 43; b++) { const i = sh * 43 + b; if (i >= n * 2) break; R(c, 4 + b * 2, 1 + sh * 4, 1, 2, cols[(i * 5) % cols.length]); }
-     }
-     R(c, 70, 22, 10, 14, "#3b3166"); R(c, 70, 28, 10, 1, "#17112d"); R(c, 74, 25, 2, 1, "#a685ff"); R(c, 74, 31, 2, 1, "#a685ff");   // cabinet
-     desk(c, 10, 22, 24); R(c, 14, 20, 5, 2, "#e6ebff"); R(c, 22, 21, 4, 1, "#e6ebff");
-     const wx = REDUCED ? 46 : 40 + Math.round(Math.abs(((t * 1.5) % 40) - 20));
-     crew(c, S.halted ? 20 : wx, S.halted ? 26 : 36, this.color, HAIR[5], S.halted ? "sleep" : "walk", t);
-     if (!S.halted) R(c, wx + 6, 41, 3, 2, "#ffffff");
-   }},
-  {id: "vault", name: "Vault", crew: "Keeper", role: "Cash & equity", color: "#ffd23f", floor: ["#352d10", "#3f3614"], wall: "#231e09",
+   rows: (S) => [["Decisions", String(S.D.length)], ["Trades", String(data.trades.length)], ["Realized P&L", signed(S.s.realized_pnl)], ["Settled", String(data.trades.filter(r => r.side === "SETTLE").length)]]},
+  {id: "vault", name: "Vault", crew: "Keeper", role: "Cash & equity", color: "#f5c752", floor: ["#45403f", "#4e4846"], wall: "#3a3534", paper: ["#544c4a", "#625957"], gear: "hat",
    info: "The paper account started with $100. Cash goes down when the agent buys and up when it sells or a market settles. Equity is cash plus the current market value of open positions.",
    pill: (S) => usd(S.s.cash) + " cash",
    line: (S) => S.halted ? "Asleep: trading halted" : `Holding ${usd(S.s.cash)} cash · equity ${usd(S.s.equity)}`,
-   rows: (S) => [["Cash", usd(S.s.cash)], ["Equity", usd(S.s.equity)], ["Since start", S.pnl == null ? "–" : signed(S.pnl)], ["Started with", usd(data.starting_cash, 0)]],
-   draw(c, t, S) {
-     room(c, this);
-     circle(c, 48, 7, 6, "#7a6a2a", true); circle(c, 48, 7, 6, "#ffd23f"); circle(c, 48, 7, 2, "#ffd23f");
-     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + (REDUCED ? 0 : t * .1); line(c, 48, 7, 48 + Math.cos(a) * 5, 7 + Math.sin(a) * 5, "#ffe68a"); }
-     wallScreen(c, 6, 3, 26, 9, this.color, t, "none"); ptext(c, "$" + Math.round(S.s.cash), 8, 5, "#fff2b3");
-     wallScreen(c, 64, 3, 26, 9, this.color, t, "none"); ptext(c, "$" + Math.round(S.s.equity ?? 0), 66, 5, S.pnl >= 0 ? "#4dff88" : "#ff8a9c");
-     const piles = Math.max(1, Math.min(8, Math.round((S.s.cash || 0) / 12)));
-     for (let i = 0; i < piles; i++) {
-       const x = 8 + (i % 4) * 22 + (i >= 4 ? 11 : 0), y = i >= 4 ? 48 : 36;
-       for (let r = 0; r < 4; r++) R(c, x + r, y - r * 2, 12 - r * 2, 2, r % 2 ? "#e0a800" : "#ffd23f");
-       if ((t + i) % 5 === 0 && !REDUCED) R(c, x + 4, y - 7, 1, 1, "#ffffff");
-     }
-     const wx = REDUCED ? 46 : 20 + Math.round(Math.abs(((t * 1.2) % 56) - 28)) * 2;
-     crew(c, S.halted ? 46 : wx, S.halted ? 18 : 22, this.color, HAIR[6], S.halted ? "sleep" : "walk", t);
-   }},
-  {id: "exits", name: "Exit Watch", crew: "Sentry", role: "Stop-loss & take-profit", color: "#ff5470", floor: ["#38141e", "#421824"], wall: "#250c13",
+   rows: (S) => [["Cash", usd(S.s.cash)], ["Equity", usd(S.s.equity)], ["Since start", S.pnl == null ? "–" : signed(S.pnl)], ["Started with", usd(data.starting_cash, 0)]]},
+  {id: "exits", name: "Exit Watch", crew: "Sentry", role: "Stop-loss & take-profit", color: "#f0857a", floor: ["#553536", "#5f3c3d"], wall: "#4c292e", paper: ["#6e3b40", "#784348"], gear: "cap",
    info: "Before every run, each open position is checked: if it has lost half its cost (stop-loss) or its price reaches 95¢ (take-profit) it is sold at the best bid. Positions over the per-market cap are trimmed.",
    pill: (S) => S.near ? `nearest stop ${Math.round(Math.max(0, S.near.k) * 100)}%` : "no positions",
    line: (S) => S.halted ? "Asleep: trading halted" : S.alert ? `Alert: “${short(S.near.p.question, 30)}” is close to its stop-loss` : `Watching ${S.s.open_positions} positions · stop −${Math.round((S.L.stop_loss_pct ?? 0) * 100)}% · take-profit ${S.L.take_profit_price ?? "off"}`,
    rows: (S) => [["Stop-loss", S.L.stop_loss_pct == null ? "off" : `−${Math.round(S.L.stop_loss_pct * 100)}%`], ["Take-profit", S.L.take_profit_price == null ? "off" : cents(S.L.take_profit_price)],
-                 ["Watching", `${S.s.open_positions} positions`], ["Closest to stop", S.near ? `${Math.round(Math.max(0, S.near.k) * 100)}% of the way` : "–"]],
-   draw(c, t, S) {
-     room(c, this);
-     lamp(c, 6, 3, S.alert, t); lamp(c, 85, 3, S.alert, t);
-     wallScreen(c, 20, 2, 56, 11, this.color, t, "none");
-     data.positions.slice(0, 6).forEach((p, i) => {
-       const k = S.L.stop_loss_pct == null || !p.cost ? 0 : Math.max(0, Math.min(1, p.pnl / p.cost / -S.L.stop_loss_pct));
-       const x = 22 + i * 9; R(c, x, 4, 7, 7, "#3a0d16"); const h = Math.max(1, Math.round(7 * k)); R(c, x, 11 - h, 7, h, k >= .7 ? "#ff5470" : k > 0 ? "#ffd23f" : "#4dff88");
-     });
-     if (!S.halted) for (let j = 0; j < 3; j++) if ((t + j) % 4) R(c, 4, 30 + j * 8, 88, 1, j % 2 ? "rgba(255,84,112,.55)" : "rgba(255,84,112,.3)");
-     for (let j = 0; j < 3; j++) { R(c, 2, 29 + j * 8, 2, 3, "#5a1d28"); R(c, 92, 29 + j * 8, 2, 3, "#5a1d28"); }
-     desk(c, 36, 19, 24); crew(c, 45, 21, this.color, HAIR[7], S.halted ? "sleep" : (S.alert ? "stand" : "type"), t);
-   }},
+                 ["Watching", `${S.s.open_positions} positions`], ["Closest to stop", S.near ? `${Math.round(Math.max(0, S.near.k) * 100)}% of the way` : "–"]]},
 ];
-ROOMS.forEach(r => r.ctx = null);
 const ROOM = Object.fromEntries(ROOMS.map(r => [r.id, r]));
 let frame = 0, S = null;
 
+/* ---------- the city outside: real clock, and weather from the account ---------- */
+const SKY = [[0, "#0b0d22", "#171a3e", "#2c2651", "#4b355f"], [5.5, "#101230", "#232352", "#4a3565", "#7d4a69"], [7, "#31406f", "#6d6394", "#c98591", "#f2b683"],
+  [9, "#4f7ea6", "#739fbf", "#9dc0cf", "#cddcd8"], [15.5, "#54799f", "#7d9ebb", "#b3bfc4", "#e3cfb0"], [17, "#2b2c5e", "#693e7a", "#c55f69", "#f3a45f"],
+  [18.5, "#12132f", "#292552", "#573a6b", "#935068"], [20, "#0b0d22", "#171a3e", "#2c2651", "#4b355f"], [24, "#0b0d22", "#171a3e", "#2c2651", "#4b355f"]];
+function skyNow() {
+  const n = new Date(), h = n.getHours() + n.getMinutes() / 60, i = Math.max(0, SKY.findIndex(k => k[0] > h) - 1), a = SKY[i], b = SKY[i + 1], f = (h - a[0]) / (b[0] - a[0]);
+  const night = h < 6 || h >= 18.5 ? 1 : h < 8 ? (8 - h) / 2 : h > 16 ? (h - 16) / 2.5 : 0;
+  return {h, night, c: [1, 2, 3, 4].map(k => mix(a[k], b[k], f))};
+}
+/* clear while the account is above its start, cloudy near it, rain below */
+const weather = () => !S || S.pnl == null ? "clouds" : S.pnl < -.5 ? "rain" : S.pnl < .5 ? "clouds" : "clear";
+const rnd = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+function paintSky(c, w, h, horizon, scale) {
+  const k = skyNow(), wet = weather() === "rain", tone = (x) => wet ? mix(x, "#3c3d4e", .45) : x, rows = Math.ceil(horizon);
+  for (let y = 0; y < rows; y++) {
+    const p = y / rows * 3, i = Math.min(2, Math.floor(p)), q = Math.floor((p - i) * 8) / 8;
+    R(c, 0, y, w, 1, tone(mix(k.c[i], k.c[i + 1], q)));
+    const next = (p - i) * 8 - Math.floor((p - i) * 8);                        // dither between bands
+    if (next > .5) { c.fillStyle = tone(mix(k.c[i], k.c[i + 1], q + .125)); for (let x = y % 2; x < w; x += 2) c.fillRect(x, y, 1, 1); }
+  }
+  if (k.night > .3 && !wet) for (let i = 0; i < w / 5; i++) R(c, rnd(i) * w, rnd(i + 900) * horizon * .62, 1, 1, mix(tone(k.c[0]), "#fff4d8", (.35 + .6 * rnd(i + 50)) * k.night));
+  if (!wet && scale > 1) {
+    const nightish = k.h < 6.5 || k.h >= 17.5, p = nightish ? ((k.h + 24 - 17.5) % 24) / 13 : (k.h - 6.5) / 11;
+    const x = w * (.63 + .06 * p), y = horizon * (.36 - .14 * Math.sin(Math.PI * p)),   // rises in the gap beside the building
+      r = Math.round(9 * scale);
+    if (nightish) { circle(c, x | 0, y | 0, r, "#f7ecd0", true); circle(c, (x + r * .3) | 0, (y - r * .2) | 0, Math.max(1, r * .25 | 0), "#ddcda9", true); circle(c, (x - r * .4) | 0, (y + r * .35) | 0, Math.max(1, r * .18 | 0), "#ddcda9", true); }
+    else circle(c, x | 0, y | 0, r, "#ffe7ad", true);
+  }
+  const far = tone(k.c[3]), lit = ["#ffd98c", "#ffbe6b", "#fff0c4", "#9fd0d8"];
+  [[.30, .48, 12, .34], [.21, .68, 17, .26], [.13, .87, 24, .18]].forEach(([, depth, bw, tall], L) => {
+    const col = mix(far, k.night > .5 ? "#14101f" : "#3c4560", depth * (k.night > .5 ? 1 : .8)); let x = -4;
+    for (let i = 0; x < w; i++) {
+      const u = i + L * 331, W = Math.max(4, Math.round((bw * (.6 + rnd(u) * .9)) * scale)), H = Math.round(horizon * tall * (.45 + rnd(u + 70) * 1.15) + h - horizon), y = h - H;
+      R(c, x, y, W, H, col); const top = rnd(u + 33);
+      if (top > .72) R(c, x + W / 2, y - 7 * scale, 1, 7 * scale, col); else if (top > .5) R(c, x + W * .25, y - 3 * scale, W * .5, 3 * scale, col); else if (top > .4 && W > 8) { R(c, x + 2, y - 4, 4, 3, col); R(c, x + 3, y - 1, 1, 1, col); }
+      if (k.night > .15) for (let wy = y + 3; wy < h - 2; wy += 4) for (let wx = x + 2; wx < x + W - 2; wx += 3) { const q = rnd(wx * 3.1 + wy * 7.7 + L); if (q < (.1 + .1 * L) * k.night + .03) R(c, wx, wy, 1, 2, mix(lit[(q * 997 | 0) % 4], col, .2 + .25 * (2 - L) / 2)); }
+      x += W + (rnd(u + 5) > .7 ? 2 : 0);
+    }
+  });
+}
+const cloud = (c, x, y, s, col) => { R(c, x, y, 34 * s, 3 * s, col); R(c, x + 5 * s, y - 3 * s, 20 * s, 3 * s, col); R(c, x + 11 * s, y - 5 * s, 9 * s, 2 * s, col); R(c, x - 6 * s, y + 2 * s, 30 * s, 2 * s, col); };
+let cityKey = "", cityStill = document.createElement("canvas"), mini = document.createElement("canvas");
+function drawCity() {
+  const cv = $("city"), w = Math.ceil(innerWidth / 3), h = Math.ceil(innerHeight / 3), sky = weather(), key = [w, h, sky, Math.floor(Date.now() / 120000)].join();
+  if (key !== cityKey) {                                     // the still parts change every 2 minutes at most
+    cityKey = key; cv.width = cityStill.width = w; cv.height = cityStill.height = h; mini.width = 300; mini.height = 60;
+    paintSky(cityStill.getContext("2d"), w, h, h * .96, 1.25); paintSky(mini.getContext("2d"), 300, 60, 56, .55);
+  }
+  const c = cv.getContext("2d"), t = frame; c.drawImage(cityStill, 0, 0);
+  if (sky !== "clear") { const col = sky === "rain" ? "rgba(60,58,78,.6)" : "rgba(225,215,225,.2)"; for (let i = 0; i < 6; i++) cloud(c, ((rnd(i) * w + t * (.15 + .1 * (i % 3))) % (w + 90)) - 50, h * (.07 + .06 * i), 1.6 + rnd(i + 4), col); }
+  if (sky === "rain") { c.fillStyle = "rgba(190,205,230,.42)"; for (let i = 0; i < w * h / 420; i++) c.fillRect((rnd(i) * (w + 40) - t * 2) % w, (rnd(i + 400) * h + t * 13) % h, 1, 4); }
+  if (t % 80 > 50 && skyNow().night > .5 && !REDUCED) { const x = (t % 80 - 50) / 30 * w; R(c, x, h * .13, 2, 1, t % 2 ? "#ff8a7a" : "#fff0c4"); }   // a plane
+}
+/* the same view through a window */
+function cityWindow(c, x, y, w, h, t, at = 0) {
+  if (!mini.width || !cityKey) return;
+  c.drawImage(mini, at % Math.max(1, 300 - w), Math.max(0, 60 - h - 2), w, Math.min(58, h), x, y, w, h);
+  if (weather() === "rain") { c.fillStyle = "rgba(200,215,240,.5)"; for (let i = 0; i < w * h / 70; i++) c.fillRect(x + (rnd(i + at) * w | 0), y + ((rnd(i + 9) * h + t * 3) % (h - 2) | 0), 1, 2); }
+}
+
+/* ---------- the tower: one cutaway picture, 340 x 290 pixels ---------- */
+const TW = 340, TH = 290, ROOF = 46, STOREY = 48, SLAB = 7, FH = 41, FW = 126, WIDE = 272;
+const FLOORS = [["PH", ["command"]], ["3", ["scout", "oracle"]], ["2", ["risk", "mission"]], ["1", ["trading", "exits"]], ["B", ["archive", "vault"]]];
+const PLACE = {};
+FLOORS.forEach(([no, ids], f) => ids.forEach((id, i) => PLACE[id] = {no, f, x: i ? 180 : 34, y: ROOF + f * STOREY, w: ids.length === 1 ? WIDE : FW}));
+/* people seen from the side; y is the floor */
+function side(c, x, y, r, pose, t, dir = 1, suit = r.color, hair = HAIR[ROOMS.indexOf(r)], gear = r.gear) {
+  const P = (dx, dy, w, h, col) => R(c, dir > 0 ? x + dx : x + 8 - dx - w, y + dy, w, h, col), skin = "#f0c09a", dark = mix(suit, "#1a1424", .4), step = t % 2;
+  const sit = pose === "type" || pose === "sleep", nod = pose === "sleep" ? 2 : 0;
+  if (sit) { P(0, -6, 6, 1, "#1a1424"); P(2, -5, 1, 5, "#1a1424"); P(2, -8, 5, 2, "#2a2740"); P(6, -7, 2, 7, "#2a2740"); }
+  else if (pose === "walk") { P(step ? 1 : 2, -6, 2, 6, "#2a2740"); P(step ? 5 : 4, -6, 2, 6, "#2a2740"); } else { P(2, -6, 2, 6, "#2a2740"); P(5, -6, 2, 6, "#2a2740"); }
+  const b = sit ? -14 : -13; P(1, b, 6, sit ? 7 : 8, suit); P(1, b, 1, 7, dark);
+  if (pose === "type") P(5, b + 2 + step, 5, 2, skin); else if (pose === "point") P(5, b + 1, 6, 2, skin); else P(3, b + 2, 2, 5, dark);
+  const h = b - 6 + nod, k = nod ? 2 : 0; P(2 + k, h, 5, 6, skin); P(1 + k, h - 1, 6, 2, hair); P(1 + k, h, 2, 5, hair); P(5 + k, h + 2, 1, 1, nod || t % 17 === 0 ? "#b98563" : "#1a1424");
+  if (gear === "cap") { P(1 + k, h - 2, 6, 2, "#3a1d25"); P(6 + k, h - 1, 3, 1, "#3a1d25"); }
+  if (gear === "glasses") P(4 + k, h + 2, 3, 1, "#1a1424"); if (gear === "headset") { P(3 + k, h - 2, 2, 5, "#1a1424"); P(5 + k, h + 4, 2, 1, "#1a1424"); }
+  if (gear === "hat") { P(0 + k, h - 1, 8, 1, "#4b3423"); P(2 + k, h - 4, 5, 3, "#4b3423"); } if (gear === "beard") P(3 + k, h + 4, 4, 2, hair);
+  if (pose === "sleep") { const z = t % 6; ptext(c, "Z", x + 9 + z / 2, y - 24 - z, "#d7cdf0"); }
+}
+function table(c, x, w, col = "#7a4d35") { R(c, x, FH - 12, w, 2, col); R(c, x, FH - 12, w, 1, mix(col, "#ffffff", .25)); R(c, x + 1, FH - 10, 2, 10, mix(col, "#000000", .4)); R(c, x + w - 3, FH - 10, 2, 10, mix(col, "#000000", .4)); }
+function tube(c, x, y, w, h, col) { R(c, x, y, w, h, "#15111c"); R(c, x + 1, y + 1, w - 2, h - 2, mix(col, "#15111c", .78)); }
+function pend(c, x, len = 6) { R(c, x, 0, 1, len, "#15111c"); R(c, x - 3, len, 7, 2, "#c99a4c"); R(c, x - 2, len + 2, 5, 1, "#ffe7ad"); }
+function pot(c, x) { R(c, x, FH - 5, 6, 5, "#a5563a"); R(c, x + 2, FH - 14, 2, 9, "#4f8f5c"); R(c, x - 1, FH - 12, 3, 5, "#3f7a4d"); R(c, x + 4, FH - 13, 3, 6, "#5fa56b"); }
+const bar01 = (v) => Math.max(0, Math.min(1, v || 0));
+/* what each floor plan looks like; lights are added afterwards */
+const PLAN = {
+  command(c, t, S, r, w) {
+    for (let i = 0; i < 4; i++) { const x = [6, 48, 186, 228][i]; R(c, x - 1, 4, 40, 25, "#15111c"); cityWindow(c, x, 5, 38, 23, t, i * 55); R(c, x + 18, 5, 1, 23, "#15111c"); }
+    tube(c, 98, 4, 76, 21, r.color); R(c, 135, 25, 2, 5, "#15111c");
+    const v = data.deployed_series.map(p => p.deployed); if (v.length) curve(c, 101, 7, 70, 15, v.slice(-40), Math.max(S.L.max_open_exposure_usd, ...v), r.color);
+    table(c, 112, 48, "#8a5a3a"); for (let i = 0; i < 9; i++) R(c, 116 + i * 4.6, FH - 14, 2, 2, ["#e8645a", "#f5c752", "#86cc72"][(i + (t >> 2)) % 3]);
+    side(c, 97, FH, r, S.halted ? "sleep" : "type", t); pot(c, 12); pot(c, 252); R(c, 196, FH - 8, 24, 5, "#6c3340"); R(c, 196, FH - 13, 4, 10, "#7e3d4c"); R(c, 216, FH - 11, 4, 8, "#7e3d4c"); R(c, 198, FH - 3, 2, 3, "#15111c"); R(c, 216, FH - 3, 2, 3, "#15111c");
+    R(c, 60, FH - 22, 10, 2, "#c99a4c"); line(c, 65, FH - 20, 61, FH - 1, "#8a6a35"); line(c, 65, FH - 20, 69, FH - 1, "#8a6a35"); line(c, 59, FH - 18, 73, FH - 25, "#c99a4c");
+  },
+  scout(c, t, S, r) {
+    R(c, 5, 4, 50, 27, "#15111c"); cityWindow(c, 6, 5, 48, 25, t, 90); R(c, 29, 5, 1, 25, "#15111c");
+    line(c, 24, 25, 42, 15, "#c99a4c"); line(c, 24, 26, 42, 16, "#e8c27a"); R(c, 41, 12, 4, 6, "#e8c27a"); line(c, 32, 22, 27, FH - 1, "#5b4730"); line(c, 32, 22, 37, FH - 1, "#5b4730");
+    side(c, 14, FH, r, S.halted ? "sleep" : "point", t);
+    const x = 84, y = 16; circle(c, x, y, 12, "#15111c", true); circle(c, x, y, 11, "#14383b", true); circle(c, x, y, 6, "#2c6a6b"); R(c, x - 11, y, 23, 1, "#2c6a6b"); R(c, x, y - 11, 1, 23, "#2c6a6b");
+    if (!S.halted) { const a = REDUCED ? 1 : t * .3; line(c, x, y, x + Math.cos(a) * 10, y + Math.sin(a) * 10, r.color); [[.8, 6], [2.6, 8], [4.4, 5]].forEach(([b, d]) => R(c, x + Math.cos(b) * d, y + Math.sin(b) * d, 2, 2, (((a - b) % 6.28) + 6.28) % 6.28 < 1.5 ? "#fff" : "#4d9a98")); }
+    table(c, 70, 34); R(c, 74, FH - 15, 7, 3, "#efe2c4"); R(c, 92, FH - 17, 6, 5, "#c99a4c"); side(c, 106, FH, r, S.halted ? "sleep" : "type", t + 3, -1, mix(r.color, "#1a1424", .25), HAIR[4], "");
+  },
+  oracle(c, t, S, r) {
+    for (let s = 0; s < 4; s++) { for (let b = 0; b < 12; b++) R(c, 5 + b * 3, 5 + s * 9 + (b * 5 + s) % 3, 2, 7 - (b * 5 + s) % 3, ["#b8505c", "#d9a14a", "#5f8f86", "#7d6bb0", "#e6d5b0"][(b * 2 + s * 3) % 5]); R(c, 4, 12 + s * 9, 38, 1, "#4a2c2f"); }
+    const p = S.halted || REDUCED ? 0 : [0, 1, 2, 1][(t >> 1) % 4], e = S.estimate; R(c, 58, FH - 11, 14, 11, "#5c3340"); R(c, 56, FH - 12, 18, 2, "#7a4655");
+    circle(c, 65, FH - 19, 7, mix(r.color, "#2a1730", .5), true); circle(c, 65, FH - 19, 5, mix(r.color, "#fff0ff", .25 + .2 * p), true); R(c, 62, FH - 23, 2, 2, "#fff");
+    side(c, 47, FH, r, S.halted ? "sleep" : "point", t);
+    tube(c, 84, 5, 37, 19, r.color); if (e) { const a = Math.round(e.llm_price * 100), m = Math.round((marketPriceOf(e) ?? 0) * 100); ptext(c, a + "%", 87, 8, "#ffd8f8"); R(c, 103, 9, bar01(a / 100) * 15, 3, r.color); ptext(c, m + "%", 87, 16, "#b3a9bd"); R(c, 103, 17, bar01(m / 100) * 15, 3, "#8d8399"); }
+    R(c, 96, FH - 9, 18, 6, "#4f6b5e"); R(c, 112, FH - 17, 4, 14, "#5d7d6e"); R(c, 98, FH - 3, 2, 3, "#15111c"); R(c, 112, FH - 3, 2, 3, "#15111c");
+  },
+  risk(c, t, S, r) {
+    [[S.L.trades_today / S.L.max_trades_per_day, "T"], [S.L.exposure / S.L.max_open_exposure_usd, "E"], [S.L.realized_loss_today / S.L.max_daily_loss_usd, "L"]].forEach(([v, k], i) => {
+      const x = 14 + i * 19, y = 15; v = bar01(v); circle(c, x, y, 8, "#15111c", true); circle(c, x, y, 7, "#efe2c4", true); for (let j = 0; j < 7; j++) { const a = 2.6 + j * .68; R(c, x + Math.cos(a) * 5.6, y + Math.sin(a) * 5.6, 1, 1, j > 5 ? "#d23c3c" : j > 4 ? "#e09a2c" : "#5a8a55"); }
+      const a = 2.6 + v * 4.1; line(c, x, y, x + Math.cos(a) * 5, y + Math.sin(a) * 5, "#15111c"); ptext(c, k, x - 1, 26, "#efe2c4"); });
+    table(c, 72, 30); R(c, 77, FH - 15, 9, 3, "#efe2c4"); R(c, 92, FH - 17, 3, 3, "#7a3a2a"); R(c, 91, FH - 14, 5, 2, "#b0402f"); side(c, 59, FH, r, S.halted ? "sleep" : "type", t);
+    const hot = (S.halted || S.refusedRecent) && t % 2; R(c, 106, FH - 17, 3, 17, "#15111c"); R(c, 106, FH - 20, 3, 3, hot ? "#ff5d50" : "#6a2a2c"); for (let i = 0; i < 5; i++) R(c, 109 + i * 3, FH - 14, 3, 3, i % 2 ? "#efe2c4" : "#d2453c");
+    R(c, 78, 5, 24, 16, "#5b3d22"); R(c, 80, 7, 20, 12, "#efe2c4"); for (let i = 0; i < 4; i++) R(c, 83, 9 + i * 2.5, 10 + (i * 5) % 6, 1, "#8c775a"); R(c, 10, FH - 12, 16, 12, "#4b4a44"); R(c, 12, FH - 10, 12, 4, "#67655c"); R(c, 12, FH - 5, 12, 4, "#67655c");
+  },
+  mission(c, t, S, r) {
+    const n = new Date(), m = n.getMinutes() / 60 * 6.283 - 1.571, h = (n.getHours() % 12 + n.getMinutes() / 60) / 12 * 6.283 - 1.571; circle(c, 17, 15, 11, "#15111c", true); circle(c, 17, 15, 10, "#f6ecd4", true);
+    for (let k = 0; k < 12; k++) R(c, 17 + Math.cos(k * .5236) * 8.4, 15 + Math.sin(k * .5236) * 8.4, 1, 1, "#15111c"); line(c, 17, 15, 17 + Math.cos(m) * 8, 15 + Math.sin(m) * 8, "#15111c"); line(c, 17, 15, 17 + Math.cos(h) * 5, 15 + Math.sin(h) * 5, "#c0392b");
+    tube(c, 35, 5, 84, 15, r.color); (data.schedule.hours || []).forEach((x, i) => { const done = x < n.getHours(); ptext(c, String(x % 12 || 12), 39 + i * 10, 8, done ? "#5d7a6b" : "#d9f7e4"); R(c, 39 + i * 10, 15, 6, 2, done ? "#41594d" : r.color); });
+    R(c, 62, FH - 19, 34, 19, "#4f3a2a"); R(c, 63, FH - 18, 32, 11, "#2a2018"); for (let j = 0; j < 3; j++) for (let i = 0; i < 10; i++) R(c, 65 + i * 3, FH - 16 + j * 3, 1, 1, !S.halted && rnd(i * 7 + j * 3 + (REDUCED ? 0 : t >> 2)) > .55 ? "#ffd98c" : "#6b5540"); line(c, 70, FH - 9, 84, FH - 13, "#c0392b"); line(c, 77, FH - 9, 90, FH - 16, "#5f8f86");
+    side(c, 50, FH, r, S.halted ? "sleep" : "type", t); const snag = S.lastError && Date.now() / 1000 - S.lastError.ts < 7200; R(c, 104, FH - 19, 14, 19, "#33303c"); for (let j = 0; j < 5; j++) R(c, 106, FH - 17 + j * 3, 10, 1, (t + j) % 4 ? (snag ? "#c9564c" : "#5f9a78") : "#23202b"); pot(c, 12);
+  },
+  trading(c, t, S, r) {
+    R(c, 3, 3, 120, 8, "#15111c"); const tape = data.positions.length ? data.positions.map(p => `${p.pnl == null ? "" : p.pnl >= 0 ? "+" : "-"}${Math.abs(p.pnl || 0).toFixed(2)}`).join("   ") + "   " : "NO POSITIONS   ", tw = tape.length * 4, off = REDUCED ? 0 : t * 2 % tw;
+    c.save(); c.beginPath(); c.rect(4, 4, 118, 6); c.clip(); for (let x = 5 - off; x < 124; x += tw) ptext(c, tape, x, 5, "#ffd98c"); c.restore();
+    const pos = data.positions.slice(0, 6), n = Math.max(1, pos.length), gap = 120 / Math.max(4, n);
+    pos.forEach((p, i) => { const x = 4 + i * gap, col = p.pnl == null ? "#8d8399" : p.pnl >= 0 ? "#86cc72" : "#ff7a6b"; table(c, x + 7, 12); tube(c, x + 8, FH - 22, 11, 10, col); for (let k = 0; k < 8; k++) R(c, x + 9 + k, FH - 16 + Math.round(((p.pnl ?? 0) >= 0 ? 3.5 - k : k - 3.5) / 3 + Math.sin((k + (S.halted || REDUCED ? 0 : t)) * 1.1)), 1, 1, col);
+      side(c, x - 1, FH, r, S.halted ? "sleep" : (t + i * 3) % 13 ? "type" : "stand", t + i, 1, mix(r.color, "#23313a", (i % 3) * .22), HAIR[(i + 2) % 9], i === 0 ? "" : ["glasses", "", "hat", ""][i % 4]); });
+  },
+  exits(c, t, S, r) {
+    R(c, 100, 8, 20, 33, "#15111c"); R(c, 102, 11, 16, 30, "#6a3138"); R(c, 114, 26, 2, 2, "#e8b765"); R(c, 101, 2, 18, 6, "#1f4a33"); ptext(c, "OUT", 104, 3, "#9df0b2");
+    R(c, 5, 5, 64, 20, "#15111c"); stopTracks().forEach((p, i) => { const k = stopProgress(p) ?? 0, y = 8 + i * 2.6; R(c, 8, y, 56, 1, "#4a2a30"); R(c, 8 + 53 * k, y - 1, 3, 2, k >= .7 ? "#ff5d50" : k > 0 ? "#f5c752" : "#86cc72"); }); R(c, 64, 6, 1, 18, "#ff5d50");
+    table(c, 30, 26); R(c, 36, FH - 17, 8, 5, "#15111c"); R(c, 37, FH - 16, 6, 3, t % 4 ? r.color : "#fff"); side(c, 17, FH, r, S.halted ? "sleep" : S.alert ? "stand" : "type", t);
+    R(c, 82, FH - 15, 2, 15, "#c99a4c"); R(c, 94, FH - 15, 2, 15, "#c99a4c"); line(c, 83, FH - 13, 95, FH - 13, "#a8383c"); line(c, 84, FH - 12, 94, FH - 12, "#a8383c"); R(c, 77, 5, 10, 6, S.alert && t % 2 ? "#ff5d50" : "#5a2329"); R(c, 79, 3, 6, 2, "#15111c");
+  },
+  archive(c, t, S, r) {
+    const n = S.D.length + data.trades.length; for (let s = 0; s < 4; s++) { for (let b = 0; b < 11; b++) if (s * 11 + b < Math.max(6, n / 2)) { const k = (s * 11 + b) % 5; R(c, 6 + b * 7, 3 + s * 9, 6, 6, ["#a98a5c", "#8f734b", "#b89a6a", "#7d6443", "#9c7e52"][k]); R(c, 8 + b * 7, 5 + s * 9, 2, 1, "#efe2c4"); } R(c, 4, 9 + s * 9, 80, 1, "#2a2530"); } R(c, 4, 2, 1, 39, "#2a2530"); R(c, 84, 2, 1, 39, "#2a2530");
+    line(c, 70, 2, 64, FH - 1, "#c99a4c"); line(c, 76, 2, 70, FH - 1, "#c99a4c"); for (let i = 0; i < 6; i++) line(c, 69 - i, 6 + i * 6, 75 - i, 6 + i * 6, "#c99a4c");
+    table(c, 92, 28); R(c, 97, FH - 14, 8, 2, "#efe2c4"); R(c, 112, FH - 18, 2, 6, "#4f8f5c"); R(c, 109, FH - 20, 8, 2, "#4f8f5c");
+    const x = S.halted ? 80 : pingpong(t, 14, 78), d = REDUCED || (t % 128) >= 64 ? 1 : -1; side(c, x, FH, r, S.halted ? "sleep" : REDUCED ? "stand" : "walk", t, d); if (!S.halted) R(c, x + (d > 0 ? 6 : -2), FH - 11, 5, 4, "#efe2c4");
+  },
+  vault(c, t, S, r) {
+    const cx = 98, cy = 20; circle(c, cx, cy, 18, "#15111c", true); circle(c, cx, cy, 16, "#8d8a94", true); circle(c, cx, cy, 13, "#6d6a75", true); circle(c, cx, cy, 13, "#c9c5cf"); for (let k = 0; k < 5; k++) { const a = k * 1.257 + (REDUCED || S.halted ? 0 : t * .04); line(c, cx, cy, cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, "#e8b765"); } circle(c, cx, cy, 3, "#e8b765", true);
+    const n = Math.max(1, Math.min(10, Math.round((S.s.cash || 0) / 10))); for (let i = 0; i < n; i++) { const row = i < 5 ? 0 : 1, x = 5 + (i % 5) * 12 + row * 5, y = FH - 3 - row * 9; for (let k = 0; k < 3; k++) { R(c, x + k, y - k * 3, 11 - k * 2, 3, k % 2 ? "#d89a24" : "#f5c752"); R(c, x + k, y - k * 3, 11 - k * 2, 1, "#ffe9a8"); } if (!REDUCED && (t + i * 5) % 19 === 0) R(c, x + 4, y - 8, 2, 2, "#fff"); }
+    tube(c, 8, 3, 46, 11, r.color); ptext(c, "$" + (S.s.cash || 0).toFixed(2), 12, 6, "#ffe9a8"); side(c, 68, FH, r, S.halted ? "sleep" : (t >> 4) % 2 ? "stand" : "point", t);
+  },
+};
+let hot = null, carY = null, carTo = 1;
+/* lit = this crew did something in the latest run (or one is going on now) */
+function litRooms() {
+  if (S.halted) return new Set();
+  const on = new Set(["command"]), last = data.decisions.find(d => d.topic);
+  if (data.remote && data.remote.running) ["scout", "oracle", "risk", "mission", "trading", "exits"].forEach(k => on.add(k));
+  if (last) { on.add("scout"); on.add("mission"); }
+  data.decisions.forEach(d => { if (last && d.ts > last.ts - 1200) { on.add(crewMessage(d)[0]); if (d.llm_price != null) on.add("oracle"); } });
+  if (S.alert) on.add("exits"); return on;
+}
+function drawTower() {
+  if (!S) return;
+  const c = $("tower").getContext("2d"), t = frame, wet = weather() === "rain", night = skyNow().night, brick = mix("#5d4148", "#3d2c3b", night), trim = mix("#b08a5a", "#7c5f49", night), L = 30, RX = 310, lit = litRooms(), running = !!(data.remote && data.remote.running) && !S.halted;
+  c.clearRect(0, 0, TW, TH);
+  // street: a car passes behind the building; lamps, and umbrellas when it rains
+  const g = ROOF + 4 * STOREY, car = (t * 4) % 560 - 60;
+  if (!REDUCED) { R(c, car, g - 8, 22, 5, "#b8505c"); R(c, car + 5, g - 12, 11, 4, "#8a3944"); R(c, car + 3, g - 3, 4, 3, "#15111c"); R(c, car + 15, g - 3, 4, 3, "#15111c"); if (night > .3) R(c, car + 22, g - 7, 8, 2, "rgba(255,230,160,.5)"); }
+  [12, 327].forEach(x => { R(c, x, g - 30, 2, 30, "#1d1826"); R(c, x - 3, g - 32, 8, 2, "#1d1826"); if (night > .2) { R(c, x - 2, g - 30, 6, 2, "#ffe0a0"); c.fillStyle = "rgba(255,214,140,.10)"; for (let j = 0; j < 28; j += 2) c.fillRect(x - 2 - j / 4, g - 28 + j, 6 + j / 2, 2); } });
+  // roof: water tank, billboard with the account on it, mast
+  R(c, 52, 22, 24, 17, "#7b5238"); for (let i = 0; i < 5; i++) R(c, 52 + i * 5, 22, 1, 17, "#5f3e2a"); R(c, 50, 19, 28, 3, "#4d3324"); R(c, 56, 16, 16, 3, "#4d3324"); [54, 63, 72].forEach(x => R(c, x, 39, 2, 7, "#1d1826"));
+  R(c, 283, 6, 2, 40, "#1d1826"); R(c, 279, 14, 10, 1, "#1d1826"); R(c, 280, 22, 8, 1, "#1d1826"); R(c, 282, 3, 4, 3, t % 8 < 4 ? "#ff6f61" : "#6a2a2c");
+  [110, 168, 226].forEach(x => R(c, x, 34, 3, 12, "#1d1826")); R(c, 96, 3, 148, 33, "#1d1826"); R(c, 98, 5, 144, 29, "#2b2131");
+  for (let i = 0; i < 37; i++) { const b = S.halted ? "#4d3f3c" : (i + (t >> 1)) % 4 ? "#ffd98c" : "#a8743a"; R(c, 98 + i * 3.9, 4, 1, 1, b); R(c, 98 + i * 3.9, 34, 1, 1, b); }
+  if (S.halted) ptext(c, "HALTED", 170 - ptextW("HALTED", 3) / 2, 12, "#ff8d80", 3);
+  else { const eq = S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2), ch = S.pnl == null ? "" : (S.pnl >= 0 ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%", wT = ptextW(eq, 3) + (ch ? 8 + ptextW(ch, 2) : 0), x0 = Math.round(170 - wT / 2); ptext(c, eq, x0, 12, "#fff1cf", 3); ptext(c, ch, x0 + ptextW(eq, 3) + 8, 16, S.pnl >= 0 ? "#8fe09a" : "#ff9385", 2); }
+  // masonry
+  R(c, L, ROOF, RX - L, TH - ROOF, brick); R(c, L - 4, ROOF - 3, RX - L + 8, 4, trim); R(c, L - 2, ROOF + 1, RX - L + 4, 2, mix(trim, "#000000", .35)); R(c, L, g, RX - L, TH - g, "#322a33");
+  for (let y = ROOF + 4; y < g; y += 4) for (const x of [L, RX - 4]) R(c, x + (y % 8 ? 0 : 2), y, 2, 1, mix(brick, "#000000", .25));
+  // lift shaft behind the rooms
+  R(c, 160, ROOF + SLAB, 20, TH - ROOF - SLAB, "#17131f"); for (let y = ROOF; y < TH; y += 6) { R(c, 161, y, 1, 3, "#3a3245"); R(c, 178, y, 1, 3, "#3a3245"); }
+  for (const r of ROOMS) {
+    const P = PLACE[r.id], on = lit.has(r.id) || hot === r.id, base = P.f === 4; c.save(); c.translate(P.x, P.y + SLAB); c.beginPath(); c.rect(0, 0, P.w, FH); c.clip();
+    R(c, 0, 0, P.w, FH, r.paper[0]); if (base) for (let y = 0; y < FH; y += 5) for (let x = (y % 10) ? 0 : 5; x < P.w; x += 10) { R(c, x, y, 9, 4, r.paper[1]); } else for (let x = 2; x < P.w; x += 6) R(c, x, 0, 2, FH, r.paper[1]);
+    if (!base) { R(c, 0, FH - 11, P.w, 11, mix(r.paper[0], "#1a1424", .3)); R(c, 0, FH - 12, P.w, 1, mix(r.paper[0], "#ffffff", .2)); } R(c, 0, FH - 1, P.w, 1, "#2a1c1c");
+    PLAN[r.id](c, t, S, r, P.w); const lamps = P.w > FW ? [44, 136, 228] : [32, 94]; lamps.forEach(x => pend(c, x, 3));
+    R(c, 0, 0, P.w, FH, S.halted && !(hot === r.id) ? "rgba(14,10,26,.72)" : on ? "rgba(255,206,130,.07)" : "rgba(18,12,34,.34)");
+    if (on) { c.globalCompositeOperation = "lighter"; lamps.forEach(x => { for (let j = 0; j < 9; j++) { c.fillStyle = "rgba(255,190,100,.028)"; c.fillRect(x - 4 - j * 3, 6 + j * 4, 9 + j * 6, 4); c.fillRect(x - 9 - j * 3, 6 + j * 4, 19 + j * 6, 4); } }); c.globalCompositeOperation = "source-over"; }
+    else if (!S.halted) { c.globalCompositeOperation = "lighter"; c.fillStyle = "rgba(255,180,90,.05)"; lamps.slice(0, 1).forEach(x => { for (let j = 0; j < 9; j++) c.fillRect(x - 3 - j * 2, 6 + j * 4, 7 + j * 4, 4); }); c.globalCompositeOperation = "source-over"; }
+    c.restore(); R(c, P.x, P.y, P.w, SLAB, "#2a2030"); R(c, P.x, P.y + SLAB - 1, P.w, 1, on ? "#8a6a3c" : "#463a48");
+  }
+  // the lift: follows the mouse, hurries during a run, otherwise wanders
+  if (hot) carTo = PLACE[hot].f; else if (t % (running ? 14 : 46) === 0) carTo = 1 + Math.floor(rnd(t + 3) * 4);
+  const to = ROOF + Math.max(1, carTo) * STOREY + SLAB; if (carY == null || REDUCED) carY = to; carY += Math.max(-4, Math.min(4, to - carY));
+  if (!S.halted || hot) { R(c, 169, ROOF + STOREY + SLAB, 1, carY - ROOF - STOREY - SLAB, "#8d8399"); R(c, 163, carY + 8, 14, FH - 9, "#c99a4c"); R(c, 164, carY + 10, 12, FH - 13, "#ffe3ab"); side(c, 166, carY + FH - 3, {color: "#8a3944", gear: "cap"}, "stand", t, 1, "#8a3944", "#2b1d14", "cap"); R(c, 169.5, carY + 10, 1, FH - 13, "#8a6a35"); }
+  for (let f = 1; f < 5; f++) { R(c, 160, ROOF + f * STOREY, 20, SLAB, "#2a2030"); ptext(c, FLOORS[f][0], 169, ROOF + f * STOREY + 1, "#ffd98c"); }
+  R(c, 0, g, L, 3, "#7a7190"); R(c, RX, g, TW - RX, 3, "#7a7190");
+  if (wet && !REDUCED) { c.fillStyle = "rgba(200,215,240,.45)"; for (let i = 0; i < 26; i++) { const x = rnd(i) < .5 ? rnd(i + 60) * L : RX + rnd(i + 60) * 30; c.fillRect(x | 0, (rnd(i + 20) * g + t * 13) % g, 1, 4); } for (let i = 0; i < 30; i++) c.fillRect(L + rnd(i + 90) * 280, (rnd(i + 7) * ROOF + t * 9) % (ROOF - 4), 1, 3); }
+}
+/* a small face for the directory, the wire and page headers */
+function portrait(r) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 14; const c = cv.getContext("2d"), hair = HAIR[ROOMS.indexOf(r)];
+  R(c, 0, 0, 14, 14, mix(r.color, "#1a1424", .55)); R(c, 2, 11, 10, 3, r.color); R(c, 4, 3, 6, 8, "#f0c09a"); R(c, 3, 2, 8, 2, hair); R(c, 3, 3, 1, 5, hair); R(c, 10, 3, 1, 5, hair); R(c, 5, 6, 1, 1, "#1a1424"); R(c, 8, 6, 1, 1, "#1a1424"); R(c, 6, 9, 2, 1, "#b8604f");
+  if (r.gear === "cap") { R(c, 3, 1, 8, 3, "#3a1d25"); R(c, 2, 4, 10, 1, "#3a1d25"); } if (r.gear === "glasses") { R(c, 4, 5, 3, 1, "#1a1424"); R(c, 7, 5, 3, 1, "#1a1424"); R(c, 4, 7, 6, 1, "#1a1424"); }
+  if (r.gear === "headset") { R(c, 2, 4, 2, 4, "#1a1424"); R(c, 10, 4, 2, 4, "#1a1424"); R(c, 3, 1, 8, 1, "#1a1424"); } if (r.gear === "hat") { R(c, 4, 0, 6, 3, "#4b3423"); R(c, 1, 3, 12, 1, "#4b3423"); } if (r.gear === "beard") R(c, 4, 8, 6, 3, hair);
+  return `url(${cv.toDataURL()})`;
+}
+
 function buildStation() {
-  const map = $("map");
   ROOMS.forEach(r => {
-    const b = document.createElement("button");
+    const b = document.createElement("button"), P = PLACE[r.id];
     b.className = "room"; b.id = "room-" + r.id; b.style.setProperty("--c", r.color);
+    b.style.cssText += `left:${P.x / TW * 100}%;top:${P.y / TH * 100}%;width:${P.w / TW * 100}%;height:${STOREY / TH * 100}%`;
     b.setAttribute("aria-label", `${r.name}: ${r.crew}, ${r.role}. Go inside`);
-    const cv = document.createElement("canvas"); cv.width = RW; cv.height = RH;
     const head = document.createElement("span"); head.className = "room-head";
     const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = r.name;
     const pill = document.createElement("span"); pill.className = "pill";
-    head.append(tag, pill); b.append(head, cv);
+    head.append(tag, pill); b.append(head);
     b.addEventListener("click", () => go("#room/" + r.id));
-    map.appendChild(b);
-    r.ctx = cv.getContext("2d"); r.el = b; r.pillEl = pill;
+    const light = (on) => () => { hot = on ? r.id : hot === r.id ? null : hot; drawTower(); };     // hovering turns the light on
+    b.addEventListener("pointerenter", light(true)); b.addEventListener("pointerleave", light(false)); b.addEventListener("focus", light(true)); b.addEventListener("blur", light(false));
+    $("map").appendChild(b); r.el = b; r.pillEl = pill; r.face = portrait(r);
   });
 }
-
-function drawRooms() {
-  if (!S) return;
-  for (const r of ROOMS) { r.ctx.imageSmoothingEnabled = false; r.draw(r.ctx, frame, S); }
-}
-
 function renderStation() {
   S = stationState();
   const st = $("station");
   st.classList.toggle("halted", S.halted);
-  $("st-online").textContent = S.halted ? "Station halted" : "Station online";
+  $("st-online").textContent = S.halted ? "Halted" : data.remote && data.remote.running ? "Open, run in progress" : "Open";
   $("st-online").classList.toggle("halted", S.halted);
   $("st-equity").textContent = usd(S.s.equity);
   $("st-pnl").innerHTML = S.pnl == null ? "–" : `<span class="${cls(S.pnl)}">${arrow(S.pnl)}${signed(S.pnl)}</span>`;
@@ -1097,31 +1056,31 @@ function renderStation() {
   ROOMS.forEach(r => { r.pillEl.textContent = r.pill(S); r.el.classList.toggle("alert", r.id === "exits" && S.alert && !S.halted); });
 
   // crew sidebar
-  $("crew-count").textContent = `${ROOMS.length} aboard`;
-  $("crew-list").replaceChildren(...ROOMS.map(r => {
-    const li = document.createElement("li"), b = document.createElement("button");
+  $("crew-list").replaceChildren(...FLOORS.flatMap(([no, ids]) => ids.map((id, i) => {
+    const r = ROOM[id], li = document.createElement("li"), b = document.createElement("button");
     b.className = "crew-item"; b.style.setProperty("--c", r.color);
-    const state = S.halted ? "off" : r.id === "exits" && S.alert ? "busy" : r.id === "risk" && S.refusedRecent ? "busy" : "on";
-    b.innerHTML = `<span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span>
-      <span class="crew-name">${esc(r.crew.toUpperCase())} <small>${esc(r.role)}</small><span class="dot ${state === "on" ? "" : state}" title="${esc(state)}"></span></span>
-      <span class="crew-line"></span>`;
+    b.innerHTML = `<span class="floor-no">${i ? "" : no}</span><span class="avatar" aria-hidden="true"></span>
+      <span><span class="crew-name">${esc(r.crew)} <small>${esc(r.role)}</small></span><span class="crew-line"></span></span>`;
+    b.querySelector(".avatar").style.backgroundImage = r.face;
     b.querySelector(".crew-line").textContent = r.line(S);          // may contain market text: textContent only
+    b.title = r.line(S);
     b.addEventListener("click", () => go("#room/" + r.id));
     li.appendChild(b); return li;
-  }));
+  })));
 
   // comms
   const msgs = data.decisions.slice(0, 12).map(comm).filter(Boolean);
   $("comms-count").textContent = data.decisions.length ? `${data.decisions.length} logged` : "";
   $("msgs").replaceChildren(...(msgs.length ? msgs : [Object.assign(document.createElement("li"), {className: "muted", textContent: "No messages yet. The first run will report here."})]));
 
-  drawRooms();
+  drawCity(); drawTower();
 }
 
-function comm(d) {
+/* who reports a decision, and what they say */
+function crewMessage(d) {
   const q = d.question ? `“${short(d.question, 70)}”` : "";
   const exitReason = (d.exit_reason || "").replace(/_/g, " ");
-  const by = {
+  return {
     filled: ["trading", `Filled ${d.outcome || ""} on ${q}: ${d.fill ? usd(d.fill.usd) + " at " + cents(d.fill.price) : ""}${d.flipped_from ? " (betting against the other side)" : ""}.`],
     refused: ["risk", `Blocked a buy${q ? " on " + q : ""}: ${d.reason}.`],
     skipped: /x the market|points from|implausible|over \d|no edge|above the market/i.test(d.reason || "") ? ["oracle", `Passing on ${q}: ${d.reason}.`] : ["scout", `Nothing worth trading${q ? " (" + q + ")" : ""}: ${d.reason || "no candidate"}.`],
@@ -1131,9 +1090,12 @@ function comm(d) {
     gave_up: ["mission", `Gave up on this run: ${short(d.reason || "", 120)}.`],
     kill_switch: ["command", d.on ? "Halting all trading." : "Resuming trading."],
   }[d.status] || ["archive", `${d.status}${q ? ": " + q : ""}`];
-  const r = ROOM[by[0]], li = document.createElement("li");
+}
+function comm(d) {
+  const by = crewMessage(d), r = ROOM[by[0]], li = document.createElement("li");
   li.className = "msg"; li.style.setProperty("--c", r.color);
-  li.innerHTML = `<span class="avatar" aria-hidden="true">${esc(r.crew[0])}</span><span class="who">${esc(r.crew.toUpperCase())}<time></time></span><p></p>`;
+  li.innerHTML = `<span class="avatar" aria-hidden="true"></span><span class="who">${esc(r.crew)}<time></time></span><p></p>`;
+  li.querySelector(".avatar").style.backgroundImage = r.face;
   li.querySelector("time").textContent = d.ts ? ago(d.ts) : "";
   li.querySelector("p").textContent = by[1];                          // untrusted market text: textContent only
   return li;
@@ -1146,7 +1108,7 @@ function person(c, x, y, suit, hair, pose, t, view = "back") {
   const dark = mix(suit, "#000000", .35), skin = "#f2c29b", asleep = pose === "sleep";
   const walk = pose === "walk", step = t % 2, nod = asleep ? 2 : pose === "type" && t % 9 === 0 ? 1 : 0;
   R(c, x + 1, y + 20, 10, 2, "rgba(0,0,0,.35)");
-  R(c, x + 3, y + 15, 2, walk && step ? 4 : 5, "#1b2238"); R(c, x + 7, y + 15, 2, walk && !step ? 4 : 5, "#1b2238");
+  R(c, x + 3, y + 15, 2, walk && step ? 4 : 5, "#2a2740"); R(c, x + 7, y + 15, 2, walk && !step ? 4 : 5, "#2a2740");
   R(c, x + 2, y + 8, 8, 8, suit); R(c, x + 2, y + 14, 8, 1, dark);
   if (pose === "type") {
     R(c, x, y + 9, 2, 4, dark); R(c, x + 10, y + 9, 2, 4, dark);
@@ -1163,36 +1125,31 @@ function person(c, x, y, suit, hair, pose, t, view = "back") {
     R(c, x + 4, h + 4, 1, 1, shut ? "#c08a66" : "#1b1b1b"); R(c, x + 7, h + 4, 1, 1, shut ? "#c08a66" : "#1b1b1b");
     R(c, x + 5, h + 6, 2, 1, "#c96f5a");
   } else { R(c, x + 1, h + 3, 1, 2, skin); R(c, x + 10, h + 3, 1, 2, skin); R(c, x + 4, h + 7, 4, 1, skin); }
-  if (asleep) { const k = t % 6; ptext(c, "Z", x + 12 + k, y - 4 - k, "#9fb4ff"); if (k > 2) ptext(c, "Z", x + 17 + k, y - 10 - k, "#6f86d8"); }
+  if (asleep) { const k = t % 6; ptext(c, "Z", x + 12 + k, y - 4 - k, "#d7cdf0"); if (k > 2) ptext(c, "Z", x + 17 + k, y - 10 - k, "#a99fc8"); }
 }
 const pingpong = (t, a, b) => REDUCED ? Math.round((a + b) / 2) : a + Math.abs((t % (2 * (b - a))) - (b - a));
 /* someone wandering between a and b, facing us; asleep on the spot when halted */
 function walker(c, t, S, a, b, y, suit, hair) { person(c, S.halted ? a : pingpong(t, a, b), y, suit, hair, S.halted ? "sleep" : "walk", t, "front"); }
 
-function frameScreen(c, x, y, w, h, glow) { R(c, x, y, w, h, "#05070f"); R(c, x + 1, y + 1, w - 2, h - 2, mix(glow, "#05070f", .82)); R(c, x + 1, y + 1, w - 2, 1, mix(glow, "#05070f", .6)); }
-function bigDesk(c, x, y, w, col = "#2a3358") {
+function frameScreen(c, x, y, w, h, glow) { R(c, x, y, w, h, "#17121d"); R(c, x + 1, y + 1, w - 2, h - 2, mix(glow, "#17121d", .82)); R(c, x + 1, y + 1, w - 2, 1, mix(glow, "#17121d", .6)); }
+function bigDesk(c, x, y, w, col = "#7a4d35") {
   R(c, x, y, w, 6, col); R(c, x, y, w, 1, mix(col, "#ffffff", .3)); R(c, x, y + 6, w, 5, mix(col, "#000000", .4));
-  R(c, x + 2, y + 11, 2, 4, "#05070f"); R(c, x + w - 4, y + 11, 2, 4, "#05070f");
+  R(c, x + 2, y + 11, 2, 4, "#17121d"); R(c, x + w - 4, y + 11, 2, 4, "#17121d");
 }
 function monitor(c, x, y, glow, t) {
-  R(c, x, y, 18, 12, "#05070f"); R(c, x + 1, y + 1, 16, 10, mix(glow, "#000000", .78)); R(c, x + 8, y + 12, 2, 2, "#05070f");
+  R(c, x, y, 18, 12, "#17121d"); R(c, x + 1, y + 1, 16, 10, mix(glow, "#000000", .78)); R(c, x + 8, y + 12, 2, 2, "#17121d");
   for (let j = 0; j < 4; j++) R(c, x + 2, y + 2 + j * 2, 3 + ((j * 5 + (REDUCED ? 0 : t)) % 11), 1, mix(glow, "#000000", .2));
 }
 function bigPlant(c, x, y) {
   R(c, x + 3, y + 12, 8, 7, "#8a4b2a"); R(c, x + 2, y + 11, 10, 2, "#a9602f");
   R(c, x + 6, y, 2, 12, "#3fd172"); R(c, x + 2, y + 3, 3, 8, "#2fae5b"); R(c, x + 9, y + 3, 3, 8, "#2fae5b"); R(c, x, y + 6, 2, 4, "#2fae5b"); R(c, x + 12, y + 6, 2, 4, "#2fae5b");
 }
-function spaceWindow(c, x, y, w, h, t) {
-  R(c, x, y, w, h, "#3b4670"); R(c, x + 2, y + 2, w - 4, h - 4, "#03050f");
-  for (let i = 0; i < 16; i++) R(c, x + 3 + (i * 37) % (w - 6), y + 3 + (i * 23) % (h - 6), 1, 1, (i + t) % 11 ? "#8fa3d8" : "#ffffff");
-  circle(c, x + w - 12, y + 12, 6, "#4a5fa8", true);
-}
 function leverBox(c, x, y, halted, t) {
-  R(c, x, y, 30, 34, "#1a2040"); R(c, x, y, 30, 2, "#ffd23f"); R(c, x, y + 32, 30, 2, "#ffd23f");
-  R(c, x + 13, y + 7, 4, 20, "#05070f");
+  R(c, x, y, 30, 34, "#2f2636"); R(c, x, y, 30, 2, "#f5c752"); R(c, x, y + 32, 30, 2, "#f5c752");
+  R(c, x + 13, y + 7, 4, 20, "#17121d");
   const ky = halted ? y + 20 : y + 6;
-  R(c, x + 14, Math.min(ky, y + 17), 2, Math.abs(ky - (y + 17)) + 2, "#8e9ac6"); R(c, x + 10, ky, 10, 6, halted ? "#ff5470" : "#4dff88");
-  R(c, x + 23, y + 8, 4, 4, halted ? (t % 2 ? "#ff5470" : "#7a1f30") : "#174d2a");
+  R(c, x + 14, Math.min(ky, y + 17), 2, Math.abs(ky - (y + 17)) + 2, "#a99fb5"); R(c, x + 10, ky, 10, 6, halted ? "#f0645a" : "#86cc72");
+  R(c, x + 23, y + 8, 4, 4, halted ? (t % 2 ? "#f0645a" : "#7a1f30") : "#174d2a");
 }
 function curve(c, x, y, w, h, vals, max, col) {          // step line of values across a screen
   if (!vals.length) return;
@@ -1266,7 +1223,7 @@ const stopTracks = () => data.positions.slice(0, 6);
    draw(c, t, S), and panel(box), which fills the page with that one thing. */
 const INSIDE = {
   scout: {
-    crewAt: [45, 72], decor(c, t, S, r) { spaceWindow(c, 176, 8, 52, 32, t); bigPlant(c, 8, 108); },
+    crewAt: [45, 72], decor(c, t, S, r) { bigPlant(c, 8, 108); },
     people(c, t, S, r) { walker(c, t, S, 34, 120, 104, mix(r.color, "#ffffff", .35), HAIR[1]); },
     furniture(c, t, S, r) { monitor(c, 32, 51, r.color, t); monitor(c, 54, 51, r.color, t + 4); bigDesk(c, 22, 63, 60); },
     objects: () => [
@@ -1284,7 +1241,7 @@ const INSIDE = {
            + (up.length ? tbl(["Run", "Topic"], up.map(u => [when(u.ts), esc(u.topic)])) : none("The schedule is not installed"));
        }},
       {id: "rules", label: "Search rules", box: [12, 7, 66, 33], title: "Search rules", sub: "How a run narrows Polymarket down to one market",
-       draw(c, t, S, r) { frameScreen(c, 12, 7, 66, 33, r.color); [54, 36, 20, 6].forEach((w, i) => R(c, 45 - w / 2, 12 + i * 6, w, 4, mix(r.color, "#05070f", .15 + i * .12))); },
+       draw(c, t, S, r) { frameScreen(c, 12, 7, 66, 33, r.color); [54, 36, 20, 6].forEach((w, i) => R(c, 45 - w / 2, 12 + i * 6, w, 4, mix(r.color, "#17121d", .15 + i * .12))); },
        panel(box) {
          const g = data.strategy;
          box.innerHTML = ruleTable([
@@ -1296,14 +1253,14 @@ const INSIDE = {
            ["Cooldown", g.skip_cooldown_hours == null ? "off" : `${g.skip_cooldown_hours} hours`, "A market that was passed on or refused is left alone for this long."]]);
        }},
       {id: "seen", label: "Markets looked at", box: [90, 7, 74, 33], title: "Markets looked at", sub: "Every market Scout has handed to Oracle, newest first",
-       draw(c, t, S, r) { frameScreen(c, 90, 7, 74, 33, r.color); estimates().slice(0, 7).forEach((d, i) => { R(c, 94, 11 + i * 4, 3, 2, d.status === "filled" ? "#4dff88" : d.status === "refused" ? "#ff5470" : "#8e9ac6"); R(c, 99, 11 + i * 4, 20 + (String(d.question).length * 3) % 40, 2, mix(r.color, "#05070f", .45)); }); },
+       draw(c, t, S, r) { frameScreen(c, 90, 7, 74, 33, r.color); estimates().slice(0, 7).forEach((d, i) => { R(c, 94, 11 + i * 4, 3, 2, d.status === "filled" ? "#86cc72" : d.status === "refused" ? "#f0645a" : "#a99fb5"); R(c, 99, 11 + i * 4, 20 + (String(d.question).length * 3) % 40, 2, mix(r.color, "#17121d", .45)); }); },
        panel(box) {
          const seen = new Map(); estimates().forEach(d => { const k = d.market_id ?? d.question; if (!seen.has(k)) seen.set(k, {d, n: 0}); seen.get(k).n++; });
          box.innerHTML = seen.size ? tbl(["Market", "Last looked at", "Result", "#Times"], [...seen.values()].map(({d, n}) => [esc(d.question), when(d.ts), chip(d.status), n])) : none("No markets yet");
        }},
     ]},
   oracle: {
-    crewAt: [189, 72], decor(c, t, S, r) { bigPlant(c, 8, 108); spaceWindow(c, 176, 8, 52, 32, t); },
+    crewAt: [189, 72], decor(c, t, S, r) { bigPlant(c, 8, 108); },
     people(c, t, S, r) { walker(c, t, S, 26, 76, 88, mix(r.color, "#ffffff", .4), HAIR[5]); },
     furniture(c, t, S, r) { monitor(c, 186, 51, r.color, t); bigDesk(c, 168, 63, 54); },
     objects: () => [
@@ -1327,7 +1284,7 @@ const INSIDE = {
            return [when(d.ts), esc(d.question), esc(`${d.side === "SELL" ? "Sell " : ""}${d.outcome ?? "?"}`), pctf(d.llm_price), m == null ? "n/a" : pctf(m), m == null ? "n/a" : `${d.llm_price >= m ? "+" : "−"}${Math.abs((d.llm_price - m) * 100).toFixed(1)} pts`, chip(d.status)]; })) : none("No estimates yet");
        }},
       {id: "rules", label: "Rule book", box: [10, 6, 60, 35], title: "Rule book", sub: "When an AI estimate is allowed to become a trade",
-       draw(c, t, S, r) { R(c, 10, 6, 60, 35, "#2c1430"); for (let s = 0; s < 3; s++) { for (let b = 0; b < 13; b++) R(c, 12 + b * 4 + (b > 7 ? 2 : 0), 8 + s * 11 + (b * 3 + s) % 3, 3, 8 - (b * 3 + s) % 3, ["#ff4fd8", "#35d7ff", "#ffd23f", "#4dff88", "#a685ff"][(b * 2 + s) % 5]); R(c, 10, 16 + s * 11, 60, 2, "#5a2c63"); } },
+       draw(c, t, S, r) { R(c, 10, 6, 60, 35, "#2c1430"); for (let s = 0; s < 3; s++) { for (let b = 0; b < 13; b++) R(c, 12 + b * 4 + (b > 7 ? 2 : 0), 8 + s * 11 + (b * 3 + s) % 3, 3, 8 - (b * 3 + s) % 3, ["#dd93d3", "#74c9c6", "#f5c752", "#86cc72", "#a9aef0"][(b * 2 + s) % 5]); R(c, 10, 16 + s * 11, 60, 2, "#5a2c63"); } },
        panel(box) { box.innerHTML = ruleTable(ruleRows()) + `<p class="lead muted">If the AI says an outcome is overpriced, the agent buys the other side instead.</p>`; }},
     ]},
   risk: {
@@ -1336,7 +1293,7 @@ const INSIDE = {
     furniture(c, t, S, r) { monitor(c, 150, 53, r.color, t); monitor(c, 174, 53, r.color, t + 3); bigDesk(c, 142, 65, 60); },
     objects: () => [
       {id: "limits", label: "Limits", box: [12, 6, 80, 35], title: "Limits", sub: "How much of today's allowance is used",
-       draw(c, t, S, r) { frameScreen(c, 12, 6, 80, 35, r.color); const L = S.L; [[L.trades_today / L.max_trades_per_day, "T"], [L.exposure / L.max_open_exposure_usd, "E"], [L.realized_loss_today / L.max_daily_loss_usd, "L"]].forEach(([v, k], i) => { v = Math.max(0, Math.min(1, v)); ptext(c, k, 17, 11 + i * 10, "#ffcf9e"); R(c, 24, 11 + i * 10, 62, 5, "#05070f"); R(c, 24, 11 + i * 10, 62 * v, 5, v >= .99 ? "#ff5470" : v >= .8 ? "#ffd23f" : "#4dff88"); }); },
+       draw(c, t, S, r) { frameScreen(c, 12, 6, 80, 35, r.color); const L = S.L; [[L.trades_today / L.max_trades_per_day, "T"], [L.exposure / L.max_open_exposure_usd, "E"], [L.realized_loss_today / L.max_daily_loss_usd, "L"]].forEach(([v, k], i) => { v = Math.max(0, Math.min(1, v)); ptext(c, k, 17, 11 + i * 10, "#ffcf9e"); R(c, 24, 11 + i * 10, 62, 5, "#17121d"); R(c, 24, 11 + i * 10, 62 * v, 5, v >= .99 ? "#f0645a" : v >= .8 ? "#f5c752" : "#86cc72"); }); },
        panel(box) { box.innerHTML = metersHTML(); }},
       {id: "caps", label: "Order caps", box: [108, 6, 56, 35], title: "Order caps", sub: "The guard checks every order against these",
        draw(c, t, S, r) { R(c, 108, 6, 56, 35, "#7a4a1f"); R(c, 110, 8, 52, 31, "#f4ead2"); for (let i = 0; i < 5; i++) { R(c, 114, 12 + i * 5, 3, 3, "#c0392b"); R(c, 120, 12 + i * 5, 24 + (i * 7) % 14, 2, "#8a7a5a"); } },
@@ -1344,8 +1301,8 @@ const INSIDE = {
       {id: "kill", label: "Kill switch", box: [186, 6, 32, 35], title: "Kill switch", sub: "Stops all paper trading", draw(c, t, S) { leverBox(c, 187, 6, S.halted, t); }, panel: killPanel},
       {id: "blocked", label: "Blocked orders", box: [18, 72, 84, 42], title: "Blocked orders", sub: "Buys and sells the guard refused, newest first",
        draw(c, t, S) {
-         const hot = S.halted || S.refusedRecent; R(c, 20, 78, 10, 32, "#3a2a18"); R(c, 90, 78, 10, 32, "#3a2a18"); R(c, 22, 72, 6, 6, hot && t % 2 ? "#ff5470" : "#7a1f30"); R(c, 92, 72, 6, 6, hot && t % 2 ? "#ff5470" : "#7a1f30");
-         for (let i = 0; i < 10; i++) R(c, 30 + i * 6, 88, 6, 6, i % 2 ? "#ffffff" : "#ff5470"); R(c, 30, 94, 60, 1, "#05070f");
+         const hot = S.halted || S.refusedRecent; R(c, 20, 78, 10, 32, "#3a2a18"); R(c, 90, 78, 10, 32, "#3a2a18"); R(c, 22, 72, 6, 6, hot && t % 2 ? "#f0645a" : "#7a1f30"); R(c, 92, 72, 6, 6, hot && t % 2 ? "#f0645a" : "#7a1f30");
+         for (let i = 0; i < 10; i++) R(c, 30 + i * 6, 88, 6, 6, i % 2 ? "#ffffff" : "#f0645a"); R(c, 30, 94, 60, 1, "#17121d");
        },
        panel(box) { const rows = refusedList(); box.innerHTML = rows.length ? tbl(["When", "Market", "Why it was blocked"], rows.map(d => [when(d.ts), esc(d.question || "Unknown market"), esc(d.reason)])) : none("Nothing has been blocked"); }},
     ]},
@@ -1362,68 +1319,68 @@ const INSIDE = {
        draw(c, t, S, r) { frameScreen(c, 58, 6, 128, 35, r.color); (data.schedule.upcoming || []).slice(0, 8).forEach((u, i) => { const x = 62 + (i % 4) * 31, y = 10 + Math.floor(i / 4) * 15, h = new Date(u.ts * 1000).getHours(); R(c, x, y, 28, 12, i ? "#0d3a3a" : t % 4 < 2 ? r.color : "#1d8a7c"); ptext(c, `${h % 12 || 12}${h < 12 ? "AM" : "PM"}`, x + 6, y + 4, i ? "#9ff5e6" : "#05201d"); }); },
        panel(box) { const up = data.schedule.upcoming || []; box.innerHTML = up.length ? facts([["Next run", when(up[0].ts)], ["Topic", up[0].topic], ["Trading", S.halted ? "Halted" : "On", S.halted ? "bad" : "ok"]]) + tbl(["Run", "Topic"], up.map(u => [when(u.ts), esc(u.topic)])) : none("The schedule is not installed"); }},
       {id: "history", label: "Run history", box: [16, 58, 60, 38], title: "Run history", sub: "What each run ended up doing, newest first",
-       draw(c, t, S, r) { R(c, 18, 60, 56, 34, "#14303a"); frameScreen(c, 22, 62, 48, 22, r.color); data.decisions.slice(0, 5).forEach((d, i) => { R(c, 25, 65 + i * 4, 2, 2, d.status === "filled" ? "#4dff88" : d.status === "error" || d.status === "gave_up" ? "#ff5470" : "#8e9ac6"); R(c, 29, 65 + i * 4, 18 + (i * 11) % 18, 1, mix(r.color, "#05070f", .4)); }); for (let i = 0; i < 8; i++) R(c, 24 + i * 6, 88, 4, 3, i % 3 ? "#2a5a66" : r.color); },
+       draw(c, t, S, r) { R(c, 18, 60, 56, 34, "#14303a"); frameScreen(c, 22, 62, 48, 22, r.color); data.decisions.slice(0, 5).forEach((d, i) => { R(c, 25, 65 + i * 4, 2, 2, d.status === "filled" ? "#86cc72" : d.status === "error" || d.status === "gave_up" ? "#f0645a" : "#a99fb5"); R(c, 29, 65 + i * 4, 18 + (i * 11) % 18, 1, mix(r.color, "#17121d", .4)); }); for (let i = 0; i < 8; i++) R(c, 24 + i * 6, 88, 4, 3, i % 3 ? "#2a5a66" : r.color); },
        panel(box) { const rows = data.decisions.filter(d => d.topic); box.innerHTML = rows.length ? tbl(["When", "Topic", "Result", "Detail"], rows.map(d => [when(d.ts), esc(d.topic), chip(d.status), decisionSummary(d)])) : none("No runs yet"); }},
       {id: "errors", label: "Errors", box: [184, 56, 44, 58], title: "Errors", sub: "Runs that hit a problem. Each is retried up to 3 times",
-       draw(c, t, S, r) { const bad = S.lastError && Date.now() / 1000 - S.lastError.ts < 7200; for (let k = 0; k < 3; k++) { R(c, 185 + k * 14, 57, 13, 56, "#1b2238"); R(c, 185 + k * 14, 57, 13, 1, "#3b4670"); for (let j = 0; j < 9; j++) { R(c, 187 + k * 14, 61 + j * 6, 9, 3, "#0b0f22"); R(c, 188 + k * 14, 62 + j * 6, 1, 1, bad && k === 1 && j < 3 ? (t % 2 ? "#ff5470" : "#5a1d28") : (t + j * 3 + k) % 5 ? r.color : "#0d4a42"); } } },
+       draw(c, t, S, r) { const bad = S.lastError && Date.now() / 1000 - S.lastError.ts < 7200; for (let k = 0; k < 3; k++) { R(c, 185 + k * 14, 57, 13, 56, "#2a2740"); R(c, 185 + k * 14, 57, 13, 1, "#5b4f63"); for (let j = 0; j < 9; j++) { R(c, 187 + k * 14, 61 + j * 6, 9, 3, "#17121d"); R(c, 188 + k * 14, 62 + j * 6, 1, 1, bad && k === 1 && j < 3 ? (t % 2 ? "#f0645a" : "#5a1d28") : (t + j * 3 + k) % 5 ? r.color : "#0d4a42"); } } },
        panel(box) { const rows = errorList(); box.innerHTML = rows.length ? tbl(["When", "Step", "What went wrong"], rows.map(d => [when(d.ts), esc(d.stage || "whole run"), esc(short(d.error || d.reason, 300))])) : none("No errors"); }},
     ]},
   command: {
-    crewAt: [114, 84], decor(c, t, S) { circle(c, 120, 100, 30, "#26306a"); circle(c, 120, 100, 27, "#222b60"); spaceWindow(c, 4, 8, 30, 32, t); spaceWindow(c, 206, 8, 30, 32, t + 3); },
-    people(c, t, S, r) { R(c, 110, 94, 20, 16, "#0b0f22"); R(c, 112, 95, 16, 1, "#3a4ba0"); },
+    crewAt: [114, 84], decor(c, t, S) { circle(c, 120, 100, 30, "#6b4a3a"); circle(c, 120, 100, 27, "#5a3c34"); },
+    people(c, t, S, r) { R(c, 110, 94, 20, 16, "#17121d"); R(c, 112, 95, 16, 1, "#c99a4c"); },
     furniture() {},
     objects: () => [
       {id: "equity", label: "Equity", box: [42, 4, 156, 38], title: "Equity", sub: "Cash plus what your open positions are worth now",
        draw(c, t, S, r) {
-         frameScreen(c, 42, 4, 156, 38, r.color); if (S.halted) { ptext(c, "HALTED", 120 - ptextW("HALTED", 3) / 2, 15, t % 2 ? "#ff5470" : "#ff8a9c", 3); return; }
-         ptext(c, S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2), 48, 10, "#cfe0ff", 2); if (S.pnl != null) ptext(c, (S.pnl >= 0 ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%", 48, 26, S.pnl >= 0 ? "#4dff88" : "#ff8a9c", 2);
+         frameScreen(c, 42, 4, 156, 38, r.color); if (S.halted) { ptext(c, "HALTED", 120 - ptextW("HALTED", 3) / 2, 15, t % 2 ? "#f0645a" : "#ff8a9c", 3); return; }
+         ptext(c, S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2), 48, 10, "#fff1cf", 2); if (S.pnl != null) ptext(c, (S.pnl >= 0 ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%", 48, 26, S.pnl >= 0 ? "#86cc72" : "#ff8a9c", 2);
          curve(c, 120, 10, 72, 26, data.deployed_series.map(p => p.deployed), S.L.max_open_exposure_usd, r.color);
        },
        panel(box) { const s = data.summary; box.innerHTML = equityHTML() + facts([["Cash", usd(s.cash)], ["Positions worth", usd(s.market_value)], ["Unrealized P&L", signed(s.unrealized_pnl), cls(s.unrealized_pnl)], ["Realized P&L", signed(s.realized_pnl), cls(s.realized_pnl)]]); }},
       {id: "dashboard", label: "Full dashboard", box: [82, 56, 76, 20], href: "#dashboard",
-       draw(c, t) { bigDesk(c, 82, 60, 76, "#26306a"); for (let i = 0; i < 12; i++) R(c, 86 + i * 6, 62, 4, 2, (t + i) % 7 ? ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8"][i % 5] : "#ffffff"); }},
-      {id: "comms", label: "Station comms", box: [18, 56, 40, 54], title: "Station comms", sub: "Everything the crew reported, newest first",
-       draw(c, t, S, r) { R(c, 28, 92, 20, 18, "#1b2450"); R(c, 28, 92, 20, 1, "#3a4ba0"); R(c, 37, 70, 2, 22, "#8e9ac6"); circle(c, 38, 68, 9, "#26306a", true); circle(c, 38, 68, 9, "#8e9ac6"); R(c, 37, 67, 2, 2, "#ffffff"); if (!S.halted) circle(c, 38, 68, 10 + (t % 3) * 2, mix(r.color, "#18214a", (t % 3) * .3)); },
+       draw(c, t) { bigDesk(c, 82, 60, 76, "#6b4a3a"); for (let i = 0; i < 12; i++) R(c, 86 + i * 6, 62, 4, 2, (t + i) % 7 ? ["#f0645a", "#f5c752", "#86cc72", "#74c9c6", "#dd93d3"][i % 5] : "#ffffff"); }},
+      {id: "comms", label: "The wire", box: [18, 56, 40, 54], title: "On the wire", sub: "Everything the crew reported, newest first",
+       draw(c, t, S, r) { R(c, 28, 92, 20, 18, "#4a3540"); R(c, 28, 92, 20, 1, "#c99a4c"); R(c, 37, 70, 2, 22, "#a99fb5"); circle(c, 38, 68, 9, "#6b4a3a", true); circle(c, 38, 68, 9, "#a99fb5"); R(c, 37, 67, 2, 2, "#ffffff"); if (!S.halted) circle(c, 38, 68, 10 + (t % 3) * 2, mix(r.color, "#33304f", (t % 3) * .3)); },
        panel(box) { const ul = document.createElement("ul"); ul.className = "msgs full"; ul.append(...data.decisions.map(comm)); box.replaceChildren(ul); if (!data.decisions.length) box.innerHTML = none("No messages yet"); }},
-      {id: "kill", label: "Kill switch", box: [188, 62, 32, 46], title: "Kill switch", sub: "Stops all paper trading", draw(c, t, S) { R(c, 196, 96, 14, 14, "#1a2040"); leverBox(c, 188, 62, S.halted, t); }, panel: killPanel},
+      {id: "kill", label: "Kill switch", box: [188, 62, 32, 46], title: "Kill switch", sub: "Stops all paper trading", draw(c, t, S) { R(c, 196, 96, 14, 14, "#2f2636"); leverBox(c, 188, 62, S.halted, t); }, panel: killPanel},
     ]},
   trading: {
     crewAt: [203, 52], decor() {}, people() {}, furniture() {},
     objects: () => [
       {id: "deployed", label: "Capital deployed", box: [8, 6, 80, 35], title: "Capital deployed over time", sub: "What your open positions cost, after each buy, sell and settlement",
-       draw(c, t, S, r) { frameScreen(c, 8, 6, 80, 35, r.color); const cap = S.L.max_open_exposure_usd; for (let x = 11; x < 85; x += 4) R(c, x, 12, 2, 1, "#8e9ac6"); curve(c, 11, 12, 74, 26, data.deployed_series.map(p => p.deployed), cap, r.color); },
+       draw(c, t, S, r) { frameScreen(c, 8, 6, 80, 35, r.color); const cap = S.L.max_open_exposure_usd; for (let x = 11; x < 85; x += 4) R(c, x, 12, 2, 1, "#a99fb5"); curve(c, 11, 12, 74, 26, data.deployed_series.map(p => p.deployed), cap, r.color); },
        panel(box) { box.innerHTML = `<div class="chart-wrap"></div>`; drawDeployed(box.firstChild, 380); }},
       {id: "exposure", label: "Exposure by market", box: [98, 6, 72, 35], title: "Exposure by market", sub: "What you have in each market, against the per-market cap",
-       draw(c, t, S, r) { frameScreen(c, 98, 6, 72, 35, r.color); const cap = S.L.max_market_exposure_usd; data.per_market.slice(0, 6).forEach((m, i) => R(c, 102, 10 + i * 5, Math.min(60, m.cost / cap * 60), 3, mix(r.color, "#05070f", i * .08))); R(c, 163, 8, 1, 31, "#8e9ac6"); },
+       draw(c, t, S, r) { frameScreen(c, 98, 6, 72, 35, r.color); const cap = S.L.max_market_exposure_usd; data.per_market.slice(0, 6).forEach((m, i) => R(c, 102, 10 + i * 5, Math.min(60, m.cost / cap * 60), 3, mix(r.color, "#17121d", i * .08))); R(c, 163, 8, 1, 31, "#a99fb5"); },
        panel(box) { box.innerHTML = `<div class="chart-wrap"></div>`; drawMarkets(box.firstChild); }},
       {id: "positions", label: "All positions", box: [180, 6, 52, 35], title: "All positions", sub: "Sells are paper only and go through the guard",
-       draw(c, t, S, r) { frameScreen(c, 180, 6, 52, 35, r.color); data.positions.slice(0, 6).forEach((p, i) => { R(c, 184, 10 + i * 5, 26, 2, "#3b6b4c"); R(c, 216, 10 + i * 5, 11, 2, p.pnl == null ? "#8e9ac6" : p.pnl >= 0 ? "#4dff88" : "#ff5470"); }); },
+       draw(c, t, S, r) { frameScreen(c, 180, 6, 52, 35, r.color); data.positions.slice(0, 6).forEach((p, i) => { R(c, 184, 10 + i * 5, 26, 2, "#3b6b4c"); R(c, 216, 10 + i * 5, 11, 2, p.pnl == null ? "#a99fb5" : p.pnl >= 0 ? "#86cc72" : "#f0645a"); }); },
        panel(box) { renderPositions(box); }},
       ...data.positions.slice(0, 6).map((p, i) => {
         const x = 8 + (i % 3) * 58, y = 51 + Math.floor(i / 3) * 43;
         return {id: "pos-" + p.token.slice(0, 16), label: deskLabel(p), desk: true, box: [x, y, 48, 40], title: "Position", sub: "One open paper position",
           draw(c, t, S, r) {
-            const col = p.pnl == null ? "#8e9ac6" : p.pnl >= 0 ? "#4dff88" : "#ff5470", up = (p.pnl ?? 0) >= 0;
-            R(c, x + 10, y, 28, 14, "#05070f"); R(c, x + 11, y + 1, 26, 12, mix(col, "#000000", .82));
+            const col = p.pnl == null ? "#a99fb5" : p.pnl >= 0 ? "#86cc72" : "#f0645a", up = (p.pnl ?? 0) >= 0;
+            R(c, x + 10, y, 28, 14, "#17121d"); R(c, x + 11, y + 1, 26, 12, mix(col, "#000000", .82));
             let last = null; for (let k = 0; k < 24; k++) { const v = y + 7 + Math.round((up ? 12 - k : k - 12) / 4 + Math.sin((k + (REDUCED || S.halted ? 0 : t)) * .9) * 1.3); if (last != null) line(c, x + 11 + k, last, x + 12 + k, v, col); last = v; }
             bigDesk(c, x, y + 14, 48); person(c, x + 18, y + 18, mix(r.color, "#000000", (i % 3) * .15), HAIR[(i + 2) % HAIR.length], S.halted ? "sleep" : "type", t + i * 2);
           },
           panel: positionPanel(p.token)};
       }),
       {id: "fills", label: "Recent buys", box: [186, 90, 42, 36], title: "Recent buys", sub: "Orders Broker filled at the best price on offer, newest first",
-       draw(c, t, S) { R(c, 188, 102, 38, 22, "#26335c"); R(c, 188, 102, 38, 2, "#4a5c94"); R(c, 193, 106, 28, 3, "#05070f"); const n = S.halted || REDUCED ? 8 : t % 12; R(c, 196, 92 + (12 - n) / 2, 22, 10 - (12 - n) / 2, "#f4f7ff"); for (let j = 0; j < 3; j++) R(c, 199, 95 + j * 3, 14 - j * 3, 1, "#8e9ac6"); R(c, 220, 112, 3, 3, t % 4 ? "#4dff88" : "#174d2a"); },
+       draw(c, t, S) { R(c, 188, 102, 38, 22, "#4d3f52"); R(c, 188, 102, 38, 2, "#7a6780"); R(c, 193, 106, 28, 3, "#17121d"); const n = S.halted || REDUCED ? 8 : t % 12; R(c, 196, 92 + (12 - n) / 2, 22, 10 - (12 - n) / 2, "#f6ecd4"); for (let j = 0; j < 3; j++) R(c, 199, 95 + j * 3, 14 - j * 3, 1, "#a99fb5"); R(c, 220, 112, 3, 3, t % 4 ? "#86cc72" : "#174d2a"); },
        panel(box) { const rows = data.trades.filter(r => r.side === "BUY"); renderTrades(box, rows, "No buys yet"); }},
     ]},
   archive: {
     crewAt: [28, 78], decor(c, t) { bigPlant(c, 140, 28 + 80); },
-    people(c, t, S, r) { const x = S.halted ? 60 : pingpong(t, 60, 140); person(c, x, 104, mix(r.color, "#ffffff", .35), HAIR[2], S.halted ? "sleep" : "walk", t, "front"); if (!S.halted) { R(c, x + 2, 114, 8, 5, "#f4f7ff"); R(c, x + 3, 116, 5, 1, "#8e9ac6"); } },
+    people(c, t, S, r) { const x = S.halted ? 60 : pingpong(t, 60, 140); person(c, x, 104, mix(r.color, "#ffffff", .35), HAIR[2], S.halted ? "sleep" : "walk", t, "front"); if (!S.halted) { R(c, x + 2, 114, 8, 5, "#f6ecd4"); R(c, x + 3, 116, 5, 1, "#a99fb5"); } },
     furniture() {},
     objects: () => [
       {id: "decisions", label: "Decision log", box: [8, 4, 150, 39], title: "Decision log", sub: "Every decision the agent and the guard made, newest first",
-       draw(c, t, S) { R(c, 8, 4, 150, 39, "#2a2048"); const n = S.D.length; let i = 0; for (let s = 0; s < 3; s++) { for (let b = 0; b < 36; b++, i++) if (i < Math.max(12, n * 2)) R(c, 11 + b * 4, 6 + s * 12 + (b * 5 + s) % 3, 3, 9 - (b * 5 + s) % 3, ["#ff5470", "#ffd23f", "#4dff88", "#35d7ff", "#ff4fd8", "#ff9a3c", "#e6ebff"][(i * 5) % 7]); R(c, 8, 15 + s * 12, 150, 2, "#5a4a8a"); } },
+       draw(c, t, S) { R(c, 8, 4, 150, 39, "#2a2048"); const n = S.D.length; let i = 0; for (let s = 0; s < 3; s++) { for (let b = 0; b < 36; b++, i++) if (i < Math.max(12, n * 2)) R(c, 11 + b * 4, 6 + s * 12 + (b * 5 + s) % 3, 3, 9 - (b * 5 + s) % 3, ["#f0645a", "#f5c752", "#86cc72", "#74c9c6", "#dd93d3", "#f3a65a", "#e6ebff"][(i * 5) % 7]); R(c, 8, 15 + s * 12, 150, 2, "#5a4a8a"); } },
        panel(box) { box.innerHTML = `<div class="filters"></div><div></div>`; renderDecisions(box.firstChild, box.lastChild); }},
       {id: "trades", label: "Trade log", box: [176, 54, 50, 58], title: "Trade log", sub: "Every paper buy, sell and settlement, newest first",
-       draw(c) { for (let k = 0; k < 2; k++) { R(c, 177 + k * 25, 56, 23, 55, "#3b3166"); for (let j = 0; j < 4; j++) { R(c, 179 + k * 25, 58 + j * 13, 19, 11, "#4b3f80"); R(c, 185 + k * 25, 62 + j * 13, 7, 2, "#a685ff"); } } },
+       draw(c) { for (let k = 0; k < 2; k++) { R(c, 177 + k * 25, 56, 23, 55, "#3b3166"); for (let j = 0; j < 4; j++) { R(c, 179 + k * 25, 58 + j * 13, 19, 11, "#4b3f80"); R(c, 185 + k * 25, 62 + j * 13, 7, 2, "#a9aef0"); } } },
        panel(box) { renderTrades(box); }},
       {id: "closed", label: "Closed trades", box: [60, 58, 60, 28], title: "Closed trades", sub: "Positions that were sold or settled, with the profit or loss on each",
        draw(c) { bigDesk(c, 60, 68, 60, "#3b3166"); R(c, 76, 60, 28, 10, "#7a4a1f"); R(c, 77, 59, 12, 9, "#f4ead2"); R(c, 91, 59, 12, 9, "#f4ead2"); for (let j = 0; j < 3; j++) { R(c, 79, 61 + j * 2, 8, 1, "#8a7a5a"); R(c, 93, 61 + j * 2, 8, 1, "#8a7a5a"); } },
@@ -1434,28 +1391,28 @@ const INSIDE = {
     people(c, t, S, r) { walker(c, t, S, 144, 214, 112, mix(r.color, "#ffffff", .35), HAIR[0]); }, furniture() {},
     objects: () => [
       {id: "equity", label: "Equity", box: [98, 2, 46, 43], title: "Equity", sub: "Cash plus what each open position is worth now",
-       draw(c, t) { circle(c, 121, 23, 20, "#5a4d1a", true); circle(c, 121, 23, 20, "#ffd23f"); circle(c, 121, 23, 15, "#7a6a2a", true); circle(c, 121, 23, 15, "#c9a52f"); for (let k = 0; k < 6; k++) { const a = k * 1.047 + (REDUCED ? 0 : t * .05); line(c, 121, 23, 121 + Math.cos(a) * 11, 23 + Math.sin(a) * 11, "#ffe68a"); } circle(c, 121, 23, 4, "#ffd23f", true); },
+       draw(c, t) { circle(c, 121, 23, 20, "#5a4d1a", true); circle(c, 121, 23, 20, "#f5c752"); circle(c, 121, 23, 15, "#7a6a2a", true); circle(c, 121, 23, 15, "#c9a52f"); for (let k = 0; k < 6; k++) { const a = k * 1.047 + (REDUCED ? 0 : t * .05); line(c, 121, 23, 121 + Math.cos(a) * 11, 23 + Math.sin(a) * 11, "#ffe68a"); } circle(c, 121, 23, 4, "#f5c752", true); },
        panel(box) { box.innerHTML = equityHTML() + tbl(["What", "#Worth now"], [["Cash", usd(S.s.cash)], ...data.positions.map(p => [`${esc(p.question || "Unknown market")} <span class="muted">[${esc(p.outcome ?? "?")}]</span>`, usd(p.value)]), ["<b>Equity</b>", `<b>${usd(S.s.equity)}</b>`]]); }},
       {id: "cash", label: "Cash", box: [14, 62, 112, 60], title: "Cash", sub: "Where the paper cash came from and went",
-       draw(c, t, S) { const n = Math.max(1, Math.min(10, Math.round((S.s.cash || 0) / 10))); for (let i = 0; i < n; i++) { const row = i < 5 ? 0 : 1, x = 16 + (i % 5) * 21 + row * 5, y = 86 + row * 30; for (let k = 0; k < 6; k++) { R(c, x + k * 1.5, y - k * 4, 19 - k * 3, 4, k % 2 ? "#e0a800" : "#ffd23f"); R(c, x + k * 1.5, y - k * 4, 19 - k * 3, 1, "#ffec9c"); } if (!REDUCED && (t + i * 3) % 13 === 0) R(c, x + 8, y - 22, 2, 2, "#ffffff"); } },
+       draw(c, t, S) { const n = Math.max(1, Math.min(10, Math.round((S.s.cash || 0) / 10))); for (let i = 0; i < n; i++) { const row = i < 5 ? 0 : 1, x = 16 + (i % 5) * 21 + row * 5, y = 86 + row * 30; for (let k = 0; k < 6; k++) { R(c, x + k * 1.5, y - k * 4, 19 - k * 3, 4, k % 2 ? "#e0a800" : "#f5c752"); R(c, x + k * 1.5, y - k * 4, 19 - k * 3, 1, "#ffec9c"); } if (!REDUCED && (t + i * 3) % 13 === 0) R(c, x + 8, y - 22, 2, 2, "#ffffff"); } },
        panel(box) { const sum = (f, k) => data.trades.filter(r => r.side === f).reduce((a, r) => a + (r[k] || 0), 0); box.innerHTML = `<div class="hero">${usd(S.s.cash)}</div>` + tbl(["Step", "#Amount"], [["Started with", usd(data.starting_cash)], ["Spent on buys", usd(-sum("BUY", "usd"))], ["Back from sells", usd(sum("SELL", "proceeds"))], ["Paid out by resolved markets", usd(sum("SETTLE", "payout"))], ["<b>Cash now</b>", `<b>${usd(S.s.cash)}</b>`]]); }},
       {id: "pnl", label: "Profit and loss", box: [168, 6, 62, 35], title: "Profit and loss", sub: "Open positions at today's prices, plus what has already been closed",
-       draw(c, t, S, r) { frameScreen(c, 168, 6, 62, 35, r.color); R(c, 172, 24, 54, 1, "#8e9ac6"); const big = Math.max(.01, ...data.positions.map(p => Math.abs(p.pnl || 0))); data.positions.slice(0, 6).forEach((p, i) => { const h = Math.max(1, Math.abs(p.pnl || 0) / big * 13), up = (p.pnl || 0) >= 0; R(c, 174 + i * 9, up ? 24 - h : 25, 6, h, up ? "#4dff88" : "#ff5470"); }); },
+       draw(c, t, S, r) { frameScreen(c, 168, 6, 62, 35, r.color); R(c, 172, 24, 54, 1, "#a99fb5"); const big = Math.max(.01, ...data.positions.map(p => Math.abs(p.pnl || 0))); data.positions.slice(0, 6).forEach((p, i) => { const h = Math.max(1, Math.abs(p.pnl || 0) / big * 13), up = (p.pnl || 0) >= 0; R(c, 174 + i * 9, up ? 24 - h : 25, 6, h, up ? "#86cc72" : "#f0645a"); }); },
        panel(box) { box.innerHTML = facts([["Total", S.pnl == null ? "n/a" : signed(S.pnl), cls(S.pnl)], ["Open positions", signed(S.s.unrealized_pnl), cls(S.s.unrealized_pnl)], ["Already closed", signed(S.s.realized_pnl), cls(S.s.realized_pnl)]]) + (data.positions.length ? tbl(["Open position", "#Cost", "#Worth now", "#P&L"], data.positions.map(p => [`${esc(p.question || "Unknown market")} <span class="muted">[${esc(p.outcome ?? "?")}]</span>`, usd(p.cost), usd(p.value), money(p.pnl)])) : none("No open positions")); }},
     ]},
   exits: {
-    crewAt: [190, 76], decor(c, t, S, r) { for (let k = 0; k < 2; k++) { frameScreen(c, 12 + k * 38, 8, 34, 28, r.color); for (let j = 0; j < 6; j++) R(c, 14 + k * 38, 11 + j * 4, 30, 1, mix(r.color, "#05070f", (j + t + k) % 6 ? .75 : .4)); } },
+    crewAt: [190, 76], decor(c, t, S, r) { for (let k = 0; k < 2; k++) { frameScreen(c, 12 + k * 38, 8, 34, 28, r.color); for (let j = 0; j < 6; j++) R(c, 14 + k * 38, 11 + j * 4, 30, 1, mix(r.color, "#17121d", (j + t + k) % 6 ? .75 : .4)); } },
     people(c, t, S, r) { walker(c, t, S, 160, 216, 108, mix(r.color, "#ffffff", .35), HAIR[4]); },
     furniture(c, t, S, r) { monitor(c, 187, 55, r.color, t); bigDesk(c, 168, 67, 56); },
     objects: () => [
       {id: "stops", label: "Distance to stop-loss", box: [12, 58, 134, 62], title: "Distance to stop-loss", sub: "A full bar means the position gets sold at the next run",
-       draw(c, t, S, r) { R(c, 12, 58, 134, 62, "#220a11"); R(c, 12, 58, 134, 1, r.color); stopTracks().forEach((p, i) => { const k = stopProgress(p), y = 65 + i * 9; R(c, 18, y, 122, 1, "#5a1d28"); R(c, 138, y - 3, 2, 7, "#ff5470"); if (k != null) { if (t % 5) R(c, 18, y, 120 * k, 1, "#ff9aa9"); R(c, 17 + 117 * k, y - 2, 5, 5, k >= .7 ? (t % 2 ? "#ff5470" : "#ffffff") : k > 0 ? "#ffd23f" : "#4dff88"); } }); },
+       draw(c, t, S, r) { R(c, 12, 58, 134, 62, "#220a11"); R(c, 12, 58, 134, 1, r.color); stopTracks().forEach((p, i) => { const k = stopProgress(p), y = 65 + i * 9; R(c, 18, y, 122, 1, "#5a1d28"); R(c, 138, y - 3, 2, 7, "#f0645a"); if (k != null) { if (t % 5) R(c, 18, y, 120 * k, 1, "#ff9aa9"); R(c, 17 + 117 * k, y - 2, 5, 5, k >= .7 ? (t % 2 ? "#f0645a" : "#ffffff") : k > 0 ? "#f5c752" : "#86cc72"); } }); },
        panel(box) { box.innerHTML = data.positions.length ? [...data.positions].sort((a, b) => (stopProgress(b) ?? -1) - (stopProgress(a) ?? -1)).map(p => `<div class="track-row"><h3>${esc(p.question || "Unknown market")} <span class="muted">[${esc(p.outcome ?? "?")}]</span></h3>${stopBar(p)}</div>`).join("") : none("No open positions to watch"); }},
       {id: "rules", label: "Exit rules", box: [98, 6, 52, 35], title: "Exit rules", sub: "Checked at the start of every run",
-       draw(c, t, S, r) { R(c, 98, 6, 52, 35, "#3a1018"); R(c, 98, 6, 52, 1, r.color); circle(c, 124, 22, 11, S.alert && t % 2 ? "#ff5470" : "#8a2438", true); circle(c, 124, 22, 11, "#ff9aa9"); R(c, 119, 16, 3, 3, "#ffd0d8"); R(c, 112, 35, 24, 3, "#5a1d28"); },
+       draw(c, t, S, r) { R(c, 98, 6, 52, 35, "#3a1018"); R(c, 98, 6, 52, 1, r.color); circle(c, 124, 22, 11, S.alert && t % 2 ? "#f0645a" : "#8a2438", true); circle(c, 124, 22, 11, "#ff9aa9"); R(c, 119, 16, 3, 3, "#ffd0d8"); R(c, 112, 35, 24, 3, "#5a1d28"); },
        panel(box) { const L = data.limits; box.innerHTML = ruleTable([["Stop-loss", L.stop_loss_pct == null ? "off" : `−${Math.round(L.stop_loss_pct * 100)}%`, "Sells when a position has lost this much of its cost."], ["Take-profit", L.take_profit_price == null ? "off" : cents(L.take_profit_price), "Sells when the price reaches this, since little upside is left."], ["Per-market cap", usd(L.max_market_exposure_usd, 0), "Sells the excess if a market is over its cap."]]); }},
       {id: "past", label: "Past exits", box: [184, 4, 40, 41], title: "Past exits", sub: "Positions that were sold or settled, newest first",
-       draw(c, t, S) { R(c, 184, 4, 40, 44, "#05070f"); R(c, 187, 11, 34, 37, "#4a2430"); R(c, 187, 11, 16, 37, "#5c2d3b"); R(c, 199, 29, 2, 4, "#ffd23f"); R(c, 206, 29, 2, 4, "#ffd23f"); R(c, 190, 5, 28, 5, t % 6 ? "#174d2a" : "#1f6a3a"); for (let k = 0; k < 4; k++) R(c, 194 + k * 5, 6, 3, 3, "#4dff88"); },
+       draw(c, t, S) { R(c, 184, 4, 40, 44, "#17121d"); R(c, 187, 11, 34, 37, "#4a2430"); R(c, 187, 11, 16, 37, "#5c2d3b"); R(c, 199, 29, 2, 4, "#f5c752"); R(c, 206, 29, 2, 4, "#f5c752"); R(c, 190, 5, 28, 5, t % 6 ? "#174d2a" : "#1f6a3a"); for (let k = 0; k < 4; k++) R(c, 194 + k * 5, 6, 3, 3, "#86cc72"); },
        panel(box) { const rows = data.decisions.filter(d => d.status === "sold" || d.status === "settled"); box.innerHTML = rows.length ? tbl(["When", "Market", "Why", "#P&L"], rows.map(d => [when(d.ts), esc(d.question || "Unknown market"), esc(d.status === "settled" ? "market resolved" : (d.exit_reason || "sold by you").replace(/_/g, " ")), money(d.fill ? d.fill.pnl : d.pnl)])) : none("No exits yet"); }},
     ]},
 };
@@ -1471,14 +1428,25 @@ let inside = null;         // {room, objects, key}
 function drawInside() {
   if (!inside || !S) return;
   const c = $("scene").getContext("2d"), r = inside.room, I = INSIDE[r.id], t = frame;
-  R(c, 0, 0, BW, BH, r.floor[0]);
-  for (let y = WALL; y < BH; y += 8) for (let x = (y / 8) % 2 ? 0 : 8; x < BW; x += 16) R(c, x, y, 8, 8, r.floor[1]);
-  R(c, 0, 0, BW, WALL - 2, r.wall); for (let x = 0; x < BW; x += 30) R(c, x, 0, 1, WALL - 2, mix(r.wall, "#ffffff", .06));
-  R(c, 0, WALL - 3, BW, 2, mix(r.color, "#000000", .3)); R(c, 0, WALL - 1, BW, 1, "#05070f");
+  const base = PLACE[r.id].f === 4, night = skyNow().night;
+  // back wall: bare brick in the basement, a wall of windows everywhere else
+  R(c, 0, 0, BW, WALL, r.wall);
+  if (base) { for (let y = 0; y < WALL; y += 6) for (let x = (y / 6) % 2 ? -6 : 0; x < BW; x += 12) R(c, x, y, 11, 5, mix(r.wall, r.paper[1], .55)); }
+  else { cityWindow(c, 0, 2, BW, WALL - 6, t, PLACE[r.id].f * 13); for (let x = 0; x <= BW; x += 40) { R(c, x - 2, 0, 4, WALL, mix(r.wall, "#1a1424", .35)); R(c, x + 19, 2, 1, WALL - 4, mix(r.wall, "#1a1424", .5)); } R(c, 0, 0, BW, 3, mix(r.wall, "#1a1424", .35)); R(c, 0, WALL - 5, BW, 5, r.wall); R(c, 0, WALL - 5, BW, 1, mix(r.wall, "#ffffff", .25)); }
+  R(c, 0, WALL - 1, BW, 1, "#1a1424");
+  // floorboards (stone flags downstairs), a rug, and light from the lamps
+  R(c, 0, WALL, BW, BH - WALL, r.floor[0]);
+  for (let y = WALL, i = 0; y < BH; y += base ? 11 : 6, i++) { R(c, 0, y, BW, 1, mix(r.floor[0], "#1a1424", .22)); if (i % 2) R(c, 0, y + 1, BW, base ? 10 : 5, r.floor[1]); for (let x = (i * 37) % (base ? 24 : 96); x < BW; x += base ? 24 : 96) R(c, x, y, 1, base ? 11 : 6, mix(r.floor[0], "#1a1424", .22)); }
+  if (r.id !== "trading" && !base) { const rug = mix(r.color, "#3a1626", .72); R(c, 30, 84, 180, 44, rug); R(c, 32, 86, 176, 40, mix(rug, "#ffffff", .12)); R(c, 34, 88, 172, 36, rug); for (let x = 30; x < 210; x += 3) { R(c, x, 82, 1, 2, "#d9c49a"); R(c, x, 128, 1, 2, "#d9c49a"); } }
   I.decor(c, t, S, r); I.furniture(c, t, S, r);
   inside.objects.filter(o => !o.person).forEach(o => o.draw(c, t, S, r));
   I.people(c, t, S, r);
   inside.objects.filter(o => o.person).forEach(o => o.draw(c, t, S, r));
+  if (S.halted) { R(c, 0, 0, BW, BH, "rgba(14,10,26,.6)"); return; }
+  R(c, 0, 0, BW, BH, `rgba(30,16,48,${(.2 * night).toFixed(2)})`);
+  c.globalCompositeOperation = "lighter";
+  [40, 120, 200].forEach(x => { for (let k = 0; k < 9; k++) { c.fillStyle = `rgba(255,184,96,${.009 + .004 * night})`; c.beginPath(); c.ellipse(x, 88, 60 - k * 5, 34 - k * 3, 0, 0, 7); c.fill(); } });
+  c.globalCompositeOperation = "source-over";
 }
 
 function renderRoom(r) {
@@ -1486,7 +1454,7 @@ function renderRoom(r) {
   const rebuilt = !inside || inside.key !== key;
   inside = {room: r, objects, key};
   const page = $("room-page"); page.style.setProperty("--c", r.color); page.classList.toggle("halted", S.halted);
-  $("rp-avatar").textContent = r.crew[0]; $("rp-name").textContent = r.name; $("rp-role").textContent = `${r.crew}: ${r.role}`;
+  $("rp-avatar").style.backgroundImage = r.face; $("rp-name").textContent = r.name; $("doors-no").textContent = PLACE[r.id].no; $("rp-role").textContent = `${r.crew}: ${r.role}`;
   $("rp-line").textContent = r.line(S);
   if (rebuilt) {
     const spot = (o, cls) => { const b = document.createElement("button"); b.className = cls; b.dataset.o = o.id; b.addEventListener("click", () => go(o.href || `#room/${r.id}/${o.id}`)); return b; };
@@ -1531,7 +1499,7 @@ function showPage() {
     }
     $("station").hidden = true; $("room-page").hidden = route.page !== "room"; $("thing-page").hidden = route.page !== "thing";
     if (o) renderThing(route.room, o); else renderRoom(route.room);
-  } else { $("station").hidden = false; $("room-page").hidden = $("thing-page").hidden = true; }
+  } else { $("station").hidden = route.page === "dashboard"; $("room-page").hidden = $("thing-page").hidden = true; }
 }
 function applyRoute() {
   const was = route; route = parseRoute();
@@ -1540,6 +1508,7 @@ function applyRoute() {
   $("dash").hidden = !dash; document.body.style.overflow = dash ? "hidden" : "";
   if (opening) $("dash").classList.add("opening");
   if (data) render();
+  if (route.page === "room" && was.room !== route.room) { const d = $("doors"); d.classList.remove("open"); void d.offsetWidth; d.classList.add("open"); }
   if (dash) {
     const target = route.section && route.section !== "sec-overview" ? $(route.section) : null;
     $("dash").scrollTop = target ? target.offsetTop - 16 : 0; $("back").focus({preventScroll: true});
@@ -1550,11 +1519,16 @@ function applyRoute() {
       : route.page === "station" && was.room ? was.room.el : null;
     (from || (route.page === "room" ? $("rp-name") : route.page === "thing" ? $("tp-title") : null))?.focus({preventScroll: true});
   }
-  document.title = (route.page === "room" ? route.room.name : route.page === "thing" ? $("tp-title").textContent : dash ? "Dashboard" : "Paper Desk Station");
+  document.title = (route.page === "room" ? route.room.name : route.page === "thing" ? $("tp-title").textContent : dash ? "Dashboard" : "The Paper Desk");
 }
 const goUp = () => go(route.page === "thing" ? "#room/" + route.room.id : "#");
 
-$("switcher").append(...ROOMS.map(r => { const b = document.createElement("button"); b.className = "btn"; b.dataset.room = r.id; b.style.setProperty("--c", r.color); b.textContent = r.name; b.addEventListener("click", () => go("#room/" + r.id)); return b; }));
+$("switcher").append(...FLOORS.map(([no, ids]) => {
+  const f = document.createElement("div"), n = document.createElement("span"); f.className = "floor"; n.className = "floor-no"; n.textContent = no; f.append(n);
+  if (ids.length === 1) n.style.gridRow = "auto";
+  ids.forEach(id => { const b = document.createElement("button"); b.dataset.room = id; b.textContent = ROOM[id].name; b.addEventListener("click", () => go("#room/" + id)); f.append(b); });
+  return f;
+}));
 $("rp-back").addEventListener("click", goUp);
 $("tp-back").addEventListener("click", goUp);
 $("back").addEventListener("click", goUp);
@@ -1568,7 +1542,8 @@ addEventListener("hashchange", applyRoute);
 buildStation();
 if (!REDUCED) setInterval(() => {
   if (document.hidden) return;
-  if (route.page === "station") { frame++; drawRooms(); } else if (route.page === "room") { frame++; drawInside(); }
+  frame++; drawCity();
+  if (route.page === "station") drawTower(); else if (route.page === "room") drawInside();
 }, 170);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
 

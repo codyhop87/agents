@@ -431,6 +431,14 @@ def test_exit_skips_closed_markets_and_refused_prices(env):
     assert "TOKEN_YES" in pm.guard.broker.positions
 
 
+@pytest.fixture(autouse=True)
+def never_touch_live_history(monkeypatch, tmp_path):
+    """On a Mac where GitHub does the trading, remote-state/ is the real account.
+    Tests sell and press the kill switch, so point them somewhere empty."""
+    from agents.application import remote
+    monkeypatch.setattr(remote, "DIR", tmp_path / "no-remote-state")
+
+
 # --- dashboard ----------------------------------------------------------------
 
 @pytest.fixture
