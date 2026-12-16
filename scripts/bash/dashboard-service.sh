@@ -30,7 +30,12 @@ install)
 PLIST
   plutil -lint "$PLIST" >/dev/null
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-  launchctl bootstrap "$DOMAIN" "$PLIST"
+  # an old copy can take a few seconds to stop, and macOS refuses to start a second one
+  for try in 1 2 3 4 5 6; do
+    if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then break; fi
+    [ "$try" -lt 6 ] || { echo "macOS would not start the dashboard. Try again in a minute." >&2; exit 1; }
+    sleep 2
+  done
   echo "Dashboard service installed: http://127.0.0.1:8765  (log: $REPO/logs/dashboard.log)"
   ;;
 restart)
