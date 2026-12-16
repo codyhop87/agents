@@ -162,8 +162,8 @@ wall chart, a trader's desk, the kill switch) to open a page with just that. Esc
 or the browser's Back button steps back out. The full dashboard is behind the
 Dashboard button and the Command Deck's console.
 
-A room flashes red when something in it needs attention (a failed step, a position
-near its stop-loss, no recent run) and burns when it's serious (the run gave up, three
+A room flashes red and its crew panics when something needs attention (a failed step, a position
+near its stop-loss, no recent run) and room and crew catch fire when it's serious (the run gave up, three
 failures at one step, a position past its stop, the daily loss limit). Errors clear after the
 next run that works. Deep under the tower is the dungeon: every position has its own
 trader, and one whose trade is down 5% or more is locked up there until the price

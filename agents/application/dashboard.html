@@ -230,8 +230,8 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
       <p>Each room is one part of your paper-trading agent. Every two hours <b>Dispatch</b> starts a run: <b>Scout</b> searches Polymarket, <b>Oracle</b> (the AI) estimates a probability, <b>Warden</b> enforces your limits and <b>Broker</b> fills the paper order. <b>Sentry</b> applies stop-loss and take-profit, <b>Clerk</b> keeps the logs and <b>Keeper</b> holds the cash.</p>
       <p>Click a room to step inside, then click anything in it. Escape steps back out.</p>
       <p><b>Lights:</b> a bright room had work in the latest run. The whole tower goes dark when trading is halted.</p>
-      <p><b>Alarms:</b> a room flashes red when something in it needs attention, and burns when it's serious. Point at the room to see why.</p>
-      <p><b>Dungeon:</b> each position has its own trader. One who is down 5% or more is sent below to mop. At 20% they break rocks, and at 40% they go in the stocks. They get out when the price recovers, or 7 days after a losing trade closes.</p>
+      <p><b>Alarms:</b> a room flashes red and its crew panics when something needs attention. When it's serious the room burns, and so does the crew. Point at the room to see why.</p>
+      <p><b>Dungeon:</b> each position has its own trader. One who is down 5% or more is sent below to break rocks under the whip. At 20% they're stretched on the rack, and at 40% they're boiled in the cauldron. They get out when the price recovers, or 7 days after a losing trade closes.</p>
       <p><b>Sky:</b> it follows your clock. It's clear while your account is above its start, cloudy close to it, and raining below it.</p>
       <button class="btn" id="drill">Try a 20-second drill</button>
     </aside>
@@ -718,7 +718,7 @@ function trader(token) {
   return {name: NAMES[i % NAMES.length] + (n ? " " + (n + 1) : ""), hair: HAIR[(i * 4 + 2) % 9], gear: ["", "glasses", "hat", "", "beard", "cap"][i % 6], suit: mix("#86cc72", "#23313a", (i % 3) * .2)};
 }
 let drillUntil = 0;
-const BAD = [.05, .2, .4], SENTENCE = ["", "Mopping the floor", "Breaking rocks", "In the stocks"];
+const BAD = [.05, .2, .4], SENTENCE = ["", "Whipped while breaking rocks", "Stretched on the rack", "Boiled in the cauldron"];
 /* traders whose trade is down 5% or more: open now, or closed at a loss in the last 7 days */
 function prisoners() {
   const out = [], add = (p) => { p.level = BAD.filter(b => p.loss >= b).length; if (p.level) out.push(p); };
@@ -924,6 +924,7 @@ const PLACE = {dungeon: {no: "D", f: 5, x: 60, y: DEEP, w: 220}};
 FLOORS.slice(0, 5).forEach(([no, ids], f) => ids.forEach((id, i) => PLACE[id] = {no, f, x: i ? 180 : 34, y: ROOF + f * STOREY, w: ids.length === 1 ? WIDE : FW}));
 /* people seen from the side; y is the floor */
 function side(c, x, y, r, pose, t, dir = 1, suit = r.color, hair = HAIR[ROOMS.indexOf(r)], gear = r.gear) {
+  if (crowd) { crowd.push({x: x - 2, y, suit, hair, gear, stuck: y < FH}); return; }
   const P = (dx, dy, w, h, col) => R(c, dir > 0 ? x + dx : x + 8 - dx - w, y + dy, w, h, col), skin = "#f0c09a", dark = mix(suit, "#1a1424", .4), step = t % 2;
   const sit = pose === "type" || pose === "sleep", nod = pose === "sleep" ? 2 : 0;
   if (sit) { P(0, -6, 6, 1, "#1a1424"); P(2, -5, 1, 5, "#1a1424"); P(2, -8, 5, 2, "#2a2740"); P(6, -7, 2, 7, "#2a2740"); }
@@ -950,13 +951,56 @@ function flames(c, x, w, y, h) {                        // a row of fire standin
 }
 function torch(c, x, y) { R(c, x, y, 2, 7, "#7a5230"); R(c, x - 1, y - 1, 4, 2, "#4a3524"); flames(c, x - 1, 4, y - 1, 7); }
 /* punishments, small: x is the left of a 37-pixel cell, y the floor */
+function scream(c, x, y, hair, t, col = "#f0c09a") {        // a face seen from the front, mouth wide open
+  R(c, x, y, 8, 8, col); R(c, x - 1, y - 2, 10, 3, hair); R(c, x - 1, y, 1, 4, hair); R(c, x + 8, y, 1, 4, hair);
+  if (S.halted) { R(c, x + 1, y + 4, 2, 1, "#8a5a44"); R(c, x + 5, y + 4, 2, 1, "#8a5a44"); R(c, x + 3, y + 6, 2, 1, "#a8433a"); return; }
+  R(c, x + 1, y + 2, 2, 2, "#fff"); R(c, x + 5, y + 2, 2, 2, "#fff"); R(c, x + 1 + t % 2, y + 3, 1, 1, "#1a1424"); R(c, x + 5 + t % 2, y + 3, 1, 1, "#1a1424");
+  R(c, x + 2, y + 5, 4, t % 4 < 2 ? 3 : 2, "#5a1a20"); R(c, x - 2 - t % 3, y + 1 + t % 3, 1, 2, "#8fd0ee"); R(c, x + 9 + t % 3, y + 1 + t % 3, 1, 2, "#8fd0ee");
+}
 function punish(c, x, y, p, t, r) {
-  const still = REDUCED || S.halted, k = still ? 0 : t, who = (px, pose, dir) => side(c, px, y, r, S.halted ? "sleep" : pose, k, dir, "#ece3cf", p.hair, "stripes");
-  if (p.level === 1) { const m = k % 8 < 4 ? k % 4 : 4 - k % 4; R(c, x + 12, y - 1, 16, 1, "#6f93a8"); who(x + 5, "point", 1); line(c, x + 14, y - 13, x + 16 + m * 2, y - 2, "#b08a5a"); R(c, x + 14 + m * 2, y - 3, 6, 3, "#e8dcc0"); R(c, x + 29, y - 6, 6, 6, "#7d8a94"); R(c, x + 29, y - 6, 6, 1, "#b7c4cc"); }
-  else if (p.level === 2) { const up = k % 6 < 3; who(x + 5, "point", 1); R(c, x + 1, y - 4, 4, 4, "#15111c"); line(c, x + 5, y - 2, x + 7, y - 1, "#8d8399"); line(c, x + 14, y - 12, x + (up ? 15 : 21), y - (up ? 22 : 9), "#b08a5a"); R(c, x + (up ? 12 : 19), y - (up ? 23 : 10), 7, 2, "#c3c9d2"); R(c, x + 20, y - 6, 14, 6, "#7f7889"); R(c, x + 23, y - 9, 8, 3, "#938b9e"); if (k % 6 === 3) { R(c, x + 19, y - 11, 1, 1, "#ffd35c"); R(c, x + 25, y - 13, 1, 1, "#ffd35c"); } }
-  else { R(c, x + 8, y - 17, 2, 17, "#5f3e2a"); R(c, x + 27, y - 17, 2, 17, "#5f3e2a"); R(c, x + 15, y - 12, 7, 12, "#ece3cf"); for (let j = 0; j < 4; j++) R(c, x + 15, y - 11 + j * 3, 7, 1, "#2b2733"); R(c, x + 6, y - 17, 25, 6, "#8a5a3a"); R(c, x + 6, y - 17, 25, 1, "#b07a4e");
-    R(c, x + 16, y - 21, 5, 6, "#f0c09a"); R(c, x + 15, y - 22, 7, 2, p.hair); R(c, x + 17, y - 19, 1, 1, "#1a1424"); R(c, x + 19, y - 19, 1, 1, "#1a1424"); R(c, x + 17, y - 17, 3, 1, "#a8433a"); R(c, x + 9, y - 15, 2, 2, "#f0c09a"); R(c, x + 26, y - 15, 2, 2, "#f0c09a");
-    const f = k % 12; if (!still && f < 7) R(c, x + 36 - f * 2.4, y - 26 + Math.abs(f - 3), 3, 3, "#d8362c"); else R(c, x + 18, y - 22, 4, 3, "#d8362c"); }
+  const k = REDUCED || S.halted ? 0 : t;
+  if (p.level === 1) {                                      // breaking rocks while a machine whips them
+    const up = k % 6 < 3, hit = k % 8 < 2, px = x + 8 + (hit ? 1 : 0);
+    side(c, px, y, r, S.halted ? "sleep" : "point", k, 1, "#ece3cf", p.hair, "stripes"); R(c, x + 3, y - 5, 5, 5, "#15111c"); line(c, x + 7, y - 2, x + 10, y - 1, "#8d8399");
+    line(c, px + 9, y - 12, x + (up ? 18 : 24), y - (up ? 21 : 9), "#b08a5a"); R(c, x + (up ? 15 : 22), y - (up ? 23 : 10), 7, 2, "#c3c9d2"); R(c, x + 23, y - 6, 13, 6, "#7f7889"); R(c, x + 26, y - 9, 7, 3, "#938b9e"); if (k % 6 === 3) { R(c, x + 21, y - 12, 1, 1, "#ffd35c"); R(c, x + 30, y - 13, 2, 1, "#ffd35c"); }
+    R(c, x + 1, y - 22, 2, 22, "#5f3e2a"); circle(c, x + 2, y - 23, 3, "#8a5a3a", true); R(c, x + 2, y - 23, 1, 1, "#1a1424");
+    if (hit) { line(c, x + 4, y - 22, x + 7, y - 17, "#d98a4a"); line(c, x + 7, y - 17, x + 10, y - 10, "#d98a4a"); [[7, 12], [12, 12], [9, 14], [9, 8]].forEach(([a, b]) => R(c, x + a, y - b, 2, 1, "#fff2a8")); } else { line(c, x + 4, y - 24, x + 9, y - 30, "#d98a4a"); line(c, x + 9, y - 30, x + 15, y - 28, "#d98a4a"); }
+  } else if (p.level === 2) {                               // stretched on the rack
+    const s = [0, 1, 2, 3, 3, 3, 2, 1][(k >> 1) % 8], q = s === 3 ? k % 2 : 0;
+    R(c, x + 2, y - 8, 33, 3, "#8a5a3a"); R(c, x + 2, y - 8, 33, 1, "#b07a4e"); R(c, x + 4, y - 5, 2, 5, "#5f3e2a"); R(c, x + 31, y - 5, 2, 5, "#5f3e2a");
+    R(c, x + 8 - s, y - 11 + q, 4 + s, 2, "#f0c09a"); R(c, x + 16, y - 14 + q, 8 + s, 6, "#ece3cf"); for (let j = 0; j < 8 + s; j += 2) R(c, x + 16 + j, y - 14 + q, 1, 6, "#2b2733"); R(c, x + 24 + s, y - 12 + q, 4, 3, "#2a2740");
+    scream(c, x + 10 - (s >> 1), y - 18 + q, p.hair, k);
+    line(c, x + 3, y - 11, x + 8 - s, y - 11 + q, "#d9c49a"); line(c, x + 28 + s, y - 11 + q, x + 34, y - 11, "#d9c49a");
+    for (const [wx, d] of [[x + 3, 1], [x + 33, -1]]) { circle(c, wx, y - 11, 4, "#5f3e2a", true); const a = s * .5 * d; for (let j = 0; j < 4; j++) R(c, Math.round(wx + Math.cos(a + j * 1.571) * 5), Math.round(y - 11 + Math.sin(a + j * 1.571) * 5), 2, 2, "#c99a4c"); R(c, wx, y - 11, 1, 1, "#ffd35c"); }
+  } else {                                                  // boiled in a cauldron, with an imp to keep them in
+    const bob = S.halted ? 0 : k % 4 < 2 ? 0 : 1, poke = k % 6 < 3 ? 0 : 3;
+    if (!S.halted) { R(c, x + 4, y - 26 - k % 3 + bob, 2, 10, "#f0c09a"); R(c, x + 19, y - 24 + k % 3 + bob, 2, 8, "#f0c09a"); }
+    scream(c, x + 8, y - 24 + bob, p.hair, k, "#f08a6a");
+    flames(c, x + 1, 24, y, 9); R(c, x + 3, y - 15, 20, 11, "#2a2630"); R(c, x + 5, y - 4, 16, 2, "#2a2630"); R(c, x + 2, y - 17, 22, 3, "#4a4452"); R(c, x + 4, y - 17, 18, 2, "#ff9a3a"); R(c, x + 5, y - 13, 2, 6, "#57505f"); flames(c, x + 2, 22, y, 5);
+    for (let j = 0; j < 4; j++) { const b = (k + j * 3) % 8; R(c, x + 4 + j * 5, y - 18 - (b > 5 ? 1 : 0), 2, 2, "#ffd35c"); R(c, x + 3 + j * 6 + b % 2, y - 22 - b * 2, 2, 2, "rgba(230,220,235,.3)"); }
+    R(c, x + 30, y - 9, 5, 6, "#c2342c"); R(c, x + 30, y - 14, 5, 5, "#e0483a"); R(c, x + 29, y - 16, 1, 3, "#f6ecd4"); R(c, x + 35, y - 16, 1, 3, "#f6ecd4"); R(c, x + 31, y - 12, 1, 1, "#ffe98a"); R(c, x + 30, y - 3, 2, 3, "#8a2438"); R(c, x + 33, y - 3, 2, 3, "#8a2438");
+    R(c, x + 23 - poke, y - 18, 12, 1, "#c3c9d2"); R(c, x + 21 - poke, y - 20, 1, 5, "#c3c9d2"); R(c, x + 21 - poke, y - 20, 3, 1, "#c3c9d2"); R(c, x + 21 - poke, y - 16, 3, 1, "#c3c9d2"); R(c, x + 33, y - 17, 2, 8, "#e0483a");
+  }
+}
+/* when a room has trouble its people are held back, then drawn last: running and screaming, or on fire */
+let crowd = null;
+function panic(c, t, level, w) {
+  const all = crowd; crowd = null;
+  all.forEach((o, n) => {
+    const big = o.big, span = o.walk ? 0 : o.stuck ? 1 : big ? 9 : 12, m = REDUCED ? 0 : t * 3 + n * 11, x = Math.max(2, Math.min(w - 14, o.x + (span ? pingpong(m, -span, span) : 0))), left = span > 1 && m % (4 * span) < 2 * span;
+    const H = big ? 22 : 19, y = o.y - H - (REDUCED ? 0 : (t + n) % 2), step = (t + n) % 2, hot = level > 1, skin = hot ? "#d9825a" : "#f2c29b", suit = hot ? mix(o.suit, "#2a1a1a", .45) : o.suit, f = left ? -1 : 1, ph = t + n * 5;
+    R(c, x + 1, o.y - 1, 10, 1, "rgba(0,0,0,.35)");
+    if (hot) blaze(c, x - 2, o.y - 2, 16, big ? 27 : 22, ph);
+    R(c, x + (step ? 1 : 3), y + H - 6, 2, step ? 5 : 6, "#2a2740"); R(c, x + (step ? 8 : 6), y + H - 6, 2, step ? 6 : 5, "#2a2740");
+    R(c, x + 2, y + 7, 8, H - 13, suit); R(c, x - (step ? 1 : 0), y - (step ? 1 : 3), 2, 10, suit); R(c, x + 10 + (step ? 0 : 1), y - (step ? 3 : 1), 2, 10, suit); R(c, x - (step ? 1 : 0), y - (step ? 3 : 5), 2, 2, skin); R(c, x + 10 + (step ? 0 : 1), y - (step ? 5 : 3), 2, 2, skin);
+    R(c, x + 2, y, 8, 7, skin); R(c, x + 1, y - 2, 10, 3, o.hair); if (o.gear === "cap" || o.gear === "hat") R(c, x + 2, y - 6 - ph % 3, 8, 2, o.gear === "cap" ? "#3a1d25" : "#4b3423");   // hat flies off
+    R(c, x + 3 + (f > 0 ? 1 : 0), y + 2, 2, 2, "#fff"); R(c, x + 6 + (f > 0 ? 1 : 0), y + 2, 2, 2, "#fff"); R(c, x + 3 + (f > 0 ? 2 : 0), y + 2, 1, 1, "#1a1424"); R(c, x + 6 + (f > 0 ? 2 : 0), y + 2, 1, 1, "#1a1424"); R(c, x + 4, y + 4, 4, ph % 4 < 2 ? 3 : 2, "#5a1a20");
+    if (hot) { blaze(c, x + 1, y + 1, 10, 9, ph + 3); blaze(c, left ? x + 8 : x, y + 14, 4, 9, ph + 6); for (let j = 0; j < 3; j++) R(c, x + 3 + j * 3 - f * 3, y - 9 - (REDUCED ? j * 2 : (ph + j * 3) % 8), 2, 2, "rgba(40,32,44,.6)"); }
+    else { R(c, x - 2, y - 1 + ph % 3, 1, 2, "#8fd0ee"); R(c, x + 13, y + ph % 3, 1, 2, "#8fd0ee"); if (REDUCED || ph % 12 < 8) { R(c, x + 5, y - 10, 2, 4, "#ffd35c"); R(c, x + 5, y - 5, 2, 1, "#ffd35c"); } }
+  });
+}
+function blaze(c, x, y, w, h, seed) {                       // pointed fire that clings to one person
+  [["#d8391f", 1], ["#ff8a2e", .7], ["#ffe070", .38]].forEach(([col, k], L) => { for (let i = L; i < w - L; i++) { const e = 1 - Math.abs(i - w / 2 + .5) / (w / 2) * .65, H = h * k * e * (REDUCED ? .85 : .65 + .45 * rnd(i + L * 20 + (seed >> 1) * 13)); R(c, x + i, y - H, 1, H, col); } });
 }
 /* what each floor plan looks like; lights are added afterwards */
 const PLAN = {
@@ -1066,7 +1110,7 @@ function drawTower() {
     const P = PLACE[r.id], bad = S.trouble[r.id], deep = P.f === 5, on = lit.has(r.id) || hot === r.id || bad, base = P.f >= 4; c.save(); c.translate(P.x, P.y + SLAB); c.beginPath(); c.rect(0, 0, P.w, FH); c.clip();
     R(c, 0, 0, P.w, FH, r.paper[0]); if (base) for (let y = 0; y < FH; y += 5) for (let x = (y % 10) ? 0 : 5; x < P.w; x += 10) { R(c, x, y, 9, 4, r.paper[1]); } else for (let x = 2; x < P.w; x += 6) R(c, x, 0, 2, FH, r.paper[1]);
     if (!base) { R(c, 0, FH - 11, P.w, 11, mix(r.paper[0], "#1a1424", .3)); R(c, 0, FH - 12, P.w, 1, mix(r.paper[0], "#ffffff", .2)); } R(c, 0, FH - 1, P.w, 1, "#2a1c1c");
-    PLAN[r.id](c, t, S, r, P.w); const lamps = deep ? [26, 100, 174, 214] : P.w > FW ? [44, 90, 182, 228] : [24, 63, 102]; if (!deep) lamps.forEach(x => pend(c, x, 3));
+    crowd = bad ? [] : null; PLAN[r.id](c, t, S, r, P.w); const lamps = deep ? [26, 100, 174, 214] : P.w > FW ? [44, 90, 182, 228] : [24, 63, 102]; if (!deep) lamps.forEach(x => pend(c, x, 3));
     R(c, 0, 0, P.w, FH, on ? deep ? "rgba(20,12,24,.22)" : "rgba(255,206,130,.10)" : S.halted ? "rgba(12,8,24,.78)" : "rgba(16,11,32,.54)");
     if (on) {
       c.globalCompositeOperation = "lighter"; const warm = deep ? "rgba(255,130,50," : "rgba(255,196,104,";
@@ -1074,8 +1118,8 @@ function drawTower() {
       c.globalCompositeOperation = "source-over"; if (!deep) lamps.forEach(x => { R(c, x - 4, 5, 9, 1, "rgba(255,236,180,.55)"); R(c, x - 2, 5, 5, 2, "#fffbe6"); R(c, x - 1, 7, 3, 1, "#ffe7a0"); });
     }
     if (bad) {
-      const flash = REDUCED || (t >> 2) % 2; if (bad.level > 1) { c.globalCompositeOperation = "lighter"; R(c, 0, 0, P.w, FH, `rgba(255,80,20,${.12 + .08 * flick(5)})`); c.globalCompositeOperation = "source-over"; flames(c, 2, P.w - 4, FH, 26); for (let i = 0; i < 6; i++) R(c, rnd(i) * P.w, (REDUCED ? 4 : (i * 9 - t) % 14 + 12) , 9, 2, "rgba(40,32,44,.5)"); }
-      if (flash) R(c, 0, 0, P.w, FH, "rgba(255,30,24,.24)"); const m = P.w / 2 | 0; R(c, m - 4, 0, 9, 2, "#1a1424"); R(c, m - 3, 2, 7, 5, flash ? "#ff4436" : "#7a1f22"); if (flash) { R(c, m - 2, 3, 2, 2, "#ffd0c8"); for (let j = 0; j < 12; j++) { c.fillStyle = "rgba(255,70,50,.16)"; c.fillRect(m - 8 - j * 4, 4 + j, 4, 2); c.fillRect(m + 5 + j * 4, 4 + j, 4, 2); } }
+      const flash = REDUCED || (t >> 2) % 2; if (bad.level > 1) { c.globalCompositeOperation = "lighter"; R(c, 0, 0, P.w, FH, `rgba(255,80,20,${.12 + .08 * flick(5)})`); c.globalCompositeOperation = "source-over"; flames(c, 2, P.w - 4, FH, 24); for (let i = 0; i < 6; i++) R(c, rnd(i) * P.w, (REDUCED ? 4 : (i * 9 - t) % 14 + 12) , 9, 2, "rgba(40,32,44,.5)"); }
+      if (flash) R(c, 0, 0, P.w, FH, "rgba(255,30,24,.24)"); panic(c, t, bad.level, P.w); if (bad.level > 1) flames(c, 2, P.w - 4, FH, 6); const m = P.w / 2 | 0; R(c, m - 4, 0, 9, 2, "#1a1424"); R(c, m - 3, 2, 7, 5, flash ? "#ff4436" : "#7a1f22"); if (flash) { R(c, m - 2, 3, 2, 2, "#ffd0c8"); for (let j = 0; j < 12; j++) { c.fillStyle = "rgba(255,70,50,.16)"; c.fillRect(m - 8 - j * 4, 4 + j, 4, 2); c.fillRect(m + 5 + j * 4, 4 + j, 4, 2); } }
     }
     c.restore(); R(c, P.x, P.y, P.w, SLAB, "#2a2030"); R(c, P.x, P.y + SLAB - 1, P.w, 1, bad ? "#c9402f" : on ? "#d9a650" : "#463a48");
   }
@@ -1180,6 +1224,7 @@ function comm(d) {
 const BW = 240, BH = 135, WALL = 48;
 
 function person(c, x, y, suit, hair, pose, t, view = "back") {
+  if (crowd) { crowd.push({x, y: y + 21, suit, hair, big: true, walk: pose === "walk"}); return; }
   const dark = mix(suit, "#000000", .35), skin = "#f2c29b", asleep = pose === "sleep";
   const walk = pose === "walk", step = t % 2, nod = asleep ? 2 : pose === "type" && t % 9 === 0 ? 1 : 0;
   R(c, x + 1, y + 20, 10, 2, "rgba(0,0,0,.35)");
@@ -1204,7 +1249,7 @@ function person(c, x, y, suit, hair, pose, t, view = "back") {
 }
 const pingpong = (t, a, b) => REDUCED ? Math.round((a + b) / 2) : a + Math.abs((t % (2 * (b - a))) - (b - a));
 /* someone wandering between a and b, facing us; asleep on the spot when halted */
-function walker(c, t, S, a, b, y, suit, hair) { person(c, S.halted ? a : pingpong(t, a, b), y, suit, hair, S.halted ? "sleep" : "walk", t, "front"); }
+function walker(c, t, S, a, b, y, suit, hair) { person(c, S.halted && !crowd ? a : pingpong(crowd ? t * 4 : t, a, b), y, suit, hair, S.halted && !crowd ? "sleep" : "walk", t, "front"); }
 
 function frameScreen(c, x, y, w, h, glow) { R(c, x, y, w, h, "#17121d"); R(c, x + 1, y + 1, w - 2, h - 2, mix(glow, "#17121d", .82)); R(c, x + 1, y + 1, w - 2, 1, mix(glow, "#17121d", .6)); }
 function bigDesk(c, x, y, w, col = "#7a4d35") {
@@ -1514,11 +1559,9 @@ INSIDE.dungeon = {
      panel(box) { box.innerHTML = S.jail.length ? tbl(["Trader", "Market", "Punishment", "#Down", "#P&L", "Trade"], S.jail.map(p => [`<b>${esc(p.name)}</b>`, esc(p.q || "Unknown market"), esc(SENTENCE[p.level]), `${Math.round(p.loss * 100)}%`, money(p.pnl), p.open ? "still open" : "closed " + when(p.ts)])) : none("Nobody. No trade is down 5% or more."); }},
     ...S.jail.slice(0, 5).map((p, i) => { const x = 38 + i * 40; return {id: p.id, label: p.name, box: [x, 76, 38, 48], title: p.name, sub: SENTENCE[p.level],
       draw(c, t, S, r) {
-        const k = REDUCED || S.halted ? 0 : t + i * 3, y = 92; R(c, x, 58, 38, 56, "rgba(10,7,14,.45)"); for (let j = 0; j < 7; j++) R(c, x + j * 6, 58, 1, 56, "#6f6878"); R(c, x - 1, 56, 39, 2, "#8d8399"); R(c, x - 1, 80, 39, 1, "#6f6878");
-        const body = (px) => { person(c, px, y, "#ece3cf", p.hair, S.halted ? "sleep" : "type", k, "front"); for (let j = 0; j < 4; j++) R(c, px + 2, y + 8 + j * 2, 8, 1, "#2b2733"); };
-        if (p.level === 1) { const m = k % 8 < 4 ? k % 4 : 4 - k % 4; R(c, x + 10, y + 21, 24, 2, "#6f93a8"); body(x + 5); line(c, x + 17, y + 8, x + 18 + m * 3, y + 20, "#b08a5a"); line(c, x + 18, y + 8, x + 19 + m * 3, y + 20, "#b08a5a"); R(c, x + 15 + m * 3, y + 19, 9, 4, "#e8dcc0"); R(c, x + 29, y + 13, 8, 9, "#7d8a94"); R(c, x + 29, y + 13, 8, 1, "#b7c4cc"); }
-        else if (p.level === 2) { const up = k % 6 < 3; body(x + 4); R(c, x, y + 18, 6, 5, "#15111c"); R(c, x + 1, y + 17, 4, 7, "#15111c"); line(c, x + 16, y + 9, x + (up ? 19 : 26), y + (up ? -4 : 12), "#b08a5a"); R(c, x + (up ? 14 : 23), y + (up ? -6 : 10), 10, 3, "#c3c9d2"); R(c, x + 21, y + 15, 16, 8, "#7f7889"); R(c, x + 25, y + 12, 9, 4, "#938b9e"); if (k % 6 === 3) [[20, 8], [30, 6], [35, 10]].forEach(([a, b]) => R(c, x + a, y + b, 2, 2, "#ffd35c")); }
-        else { R(c, x + 4, y + 3, 3, 20, "#5f3e2a"); R(c, x + 31, y + 3, 3, 20, "#5f3e2a"); body(x + 13); R(c, x + 2, y + 7, 34, 7, "#8a5a3a"); R(c, x + 2, y + 7, 34, 1, "#b07a4e"); R(c, x + 6, y + 9, 3, 3, "#f2c29b"); R(c, x + 29, y + 9, 3, 3, "#f2c29b"); const f = k % 12; if (!S.halted && !REDUCED && f < 7) { R(c, x + 37 - f * 3, y - 10 + Math.abs(f - 3) * 2, 4, 4, "#d8362c"); } else { R(c, x + 17, y, 6, 3, "#d8362c"); R(c, x + 16, y + 3, 1, 3, "#d8362c"); } }
+        R(c, x, 58, 38, 56, "rgba(10,7,14,.45)"); for (let j = 0; j < 7; j++) R(c, x + j * 6, 58, 1, 56, "#4a4452"); R(c, x - 1, 56, 39, 2, "#8d8399"); R(c, x - 1, 80, 39, 1, "#4a4452");
+        if (p.level === 3 && !S.halted) { c.globalCompositeOperation = "lighter"; for (let k = 0; k < 5; k++) { c.fillStyle = "rgba(255,110,40,.05)"; c.fillRect(x + k * 3, 74 + k * 4, 38 - k * 6, 40 - k * 4); } c.globalCompositeOperation = "source-over"; }
+        punish(c, x, 114, p, t + i * 3, r);
       },
       panel: prisonerPanel(p)}; }),
   ]};
@@ -1543,20 +1586,22 @@ function drawInside() {
   R(c, 0, WALL, BW, BH - WALL, r.floor[0]);
   for (let y = WALL, i = 0; y < BH; y += base ? 11 : 6, i++) { R(c, 0, y, BW, 1, mix(r.floor[0], "#1a1424", .22)); if (i % 2) R(c, 0, y + 1, BW, base ? 10 : 5, r.floor[1]); for (let x = (i * 37) % (base ? 24 : 96); x < BW; x += base ? 24 : 96) R(c, x, y, 1, base ? 11 : 6, mix(r.floor[0], "#1a1424", .22)); }
   if (r.id !== "trading" && !base) { const rug = mix(r.color, "#3a1626", .72); R(c, 30, 84, 180, 44, rug); R(c, 32, 86, 176, 40, mix(rug, "#ffffff", .12)); R(c, 34, 88, 172, 36, rug); for (let x = 30; x < 210; x += 3) { R(c, x, 82, 1, 2, "#d9c49a"); R(c, x, 128, 1, 2, "#d9c49a"); } }
+  const bad = S.trouble[r.id]; crowd = bad ? [] : null;
   I.decor(c, t, S, r); I.furniture(c, t, S, r);
   inside.objects.filter(o => !o.person).forEach(o => o.draw(c, t, S, r));
   I.people(c, t, S, r);
   inside.objects.filter(o => o.person).forEach(o => o.draw(c, t, S, r));
-  if (S.halted && r.id !== "dungeon") { R(c, 0, 0, BW, BH, "rgba(14,10,26,.6)"); return; }
+  if (S.halted && !bad && r.id !== "dungeon") { R(c, 0, 0, BW, BH, "rgba(14,10,26,.6)"); return; }
   R(c, 0, 0, BW, BH, `rgba(30,16,48,${(.2 * night).toFixed(2)})`);
   c.globalCompositeOperation = "lighter";
   if (!base || r.id !== "dungeon") [40, 120, 200].forEach(x => { for (let k = 0; k < 9; k++) { c.fillStyle = `rgba(255,196,110,${.017 + .009 * night})`; c.beginPath(); c.ellipse(x, 88, 60 - k * 5, 34 - k * 3, 0, 0, 7); c.fill(); } });
   if (r.id === "dungeon") [77, 163, 229].forEach((x, i) => { const f = .8 + .4 * flick(i + 80); for (let k = 0; k < 10; k++) { c.fillStyle = `rgba(255,132,52,${.026 * f})`; c.beginPath(); c.ellipse(x, 30, 62 - k * 6, 54 - k * 5, 0, 0, 7); c.fill(); } });
   c.globalCompositeOperation = "source-over";
-  const bad = S.trouble[r.id]; if (!bad) return;
+  if (!bad) return;
   const flash = REDUCED || (t >> 2) % 2;
   if (bad.level > 1) { flames(c, 0, BW, BH, 34); flames(c, 0, 26, 84, 22); flames(c, 214, 26, 84, 22); for (let i = 0; i < 9; i++) R(c, rnd(i) * BW, REDUCED ? 8 : ((i * 11 - t) % 22 + 22) % 22, 22, 3, "rgba(40,32,44,.5)"); }
   if (flash) R(c, 0, 0, BW, BH, "rgba(255,30,24,.17)");
+  panic(c, t, bad.level, BW); if (bad.level > 1) flames(c, 0, BW, BH, 10);
   R(c, 114, 0, 12, 2, "#1a1424"); R(c, 115, 2, 10, 5, flash ? "#ff4436" : "#7a1f22"); if (flash) R(c, 117, 3, 3, 2, "#ffd0c8");
 }
 
