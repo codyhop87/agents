@@ -6,7 +6,10 @@ name: Paper run
 
 on:
   schedule:
-    - cron: "17 8-22/2 * * *"          # not on the hour: GitHub is busiest then
+    # GitHub often starts these late or drops them, so there are four tries in each
+    # 2-hour window from 8 AM; due.sh lets only the first one through. A skipped try
+    # costs 1 free minute, which is why there aren't more.
+    - cron: "17,47 8-23 * * *"
       timezone: "America/New_York"
   push:
     branches: [test-run]               # a trial run; saves no trades
@@ -38,9 +41,9 @@ jobs:
         ref: data
         path: state
         fetch-depth: 0
-    - name: Has trading been switched to GitHub yet?
+    - name: Is a run due?
       id: live
-      run: if [ "$MODE" = test ] || [ -e state/LIVE ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      run: if [ "$MODE" = test ] || scripts/github/due.sh "$GITHUB_EVENT_NAME"; then echo "go=yes" >> "$GITHUB_OUTPUT"; fi
     - uses: actions/setup-python@v6
       if: steps.live.outputs.go
       with:

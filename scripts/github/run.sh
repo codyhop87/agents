@@ -40,6 +40,7 @@ for _ in 1 2 3 4 5; do
   st fetch -q origin data && st reset -q --hard FETCH_HEAD
   [ -e state/LIVE ] || { echo "Trading is not switched to GitHub."; exit 0; }
   date +%s > state/RUNNING
+  scripts/github/due.sh window > state/LAST_WINDOW
   st add -A && st commit -q --allow-empty -m "Run started"
   if st push -q origin HEAD:data; then claimed=yes; break; fi
   sleep 3
@@ -48,6 +49,7 @@ done
 
 save() {
   rm -f state/RUNNING
+  [ "$status" = 0 ] || rm -f state/LAST_WINDOW      # it broke, so let the next try have a go
   tail -c 20000 "$LOG" > state/last-run.log
   st add -A && st commit -q -m "Run finished"
   for _ in 1 2 3 4 5 6; do
@@ -60,6 +62,8 @@ save() {
   return 1
 }
 prepare
+# A late start still searches the topic this window was meant to have
+h=$((10#$(date +%H))); export PAPER_TOPIC_TS=$(( $(date +%s) - (h % 2) * 3600 - 10#$(date +%M) * 60 ))
 status=0; trade || status=$?
 save
 exit "$status"

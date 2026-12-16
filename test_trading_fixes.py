@@ -860,3 +860,30 @@ def test_dashboard_uses_github_history_and_reports_when_offline(github, dash, mo
     assert s["remote"]["error"] and s["limits"]["kill_switch"] is True   # last copy still shown
     assert client.post("/api/kill", json={"on": False}).status_code == 502
     assert client.get("/api/state").json()["limits"]["kill_switch"] is True
+
+
+def test_github_tries_run_once_per_window(tmp_path):
+    import os, shutil, subprocess  # noqa: E401
+    from pathlib import Path
+    (tmp_path / "scripts/github").mkdir(parents=True)
+    (tmp_path / "state").mkdir()
+    script = tmp_path / "scripts/github/due.sh"
+    shutil.copy(Path(__file__).parent / "scripts/github/due.sh", script)
+
+    def due(now, event="schedule"):
+        return subprocess.run([str(script), event], env={**os.environ, "DUE_NOW": now},
+                              capture_output=True, text=True)
+    assert due("2026-12-16 08").returncode == 1                       # not switched to GitHub
+    (tmp_path / "state/LIVE").touch()
+    assert due("2026-12-16 08").returncode == 0
+    (tmp_path / "state/LAST_WINDOW").write_text(due("2026-12-16 09", "window").stdout)
+    assert due("2026-12-16 08").returncode == due("2026-12-16 09").returncode == 1
+    assert due("2026-12-16 10").returncode == due("2026-12-17 08").returncode == 0
+    assert due("2026-12-17 00").returncode == due("2026-12-17 07").returncode == 1   # overnight
+    assert due("2026-12-16 09", "workflow_dispatch").returncode == 0  # button always works
+
+
+def test_late_run_keeps_its_windows_topic(monkeypatch):
+    from agents.application.strategy import current_topic
+    monkeypatch.setenv("PAPER_TOPIC_TS", "1797426000")
+    assert current_topic() == current_topic(1797426000)

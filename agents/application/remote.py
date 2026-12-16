@@ -104,13 +104,12 @@ def change(message: str, apply, during_run: bool = False):
 
 
 def workflow_schedule(workflow: Path = DIR.parent / ".github/workflows/paper-run.yml") -> dict:
-    """Run times from a cron line such as "17 8-22/2 * * *"."""
+    """First try of each 2-hour window, from a cron line such as "17,47 8-23 * * *"."""
     for line in workflow.read_text().splitlines():
         if "cron:" in line:
             minute, hours = line.split('"')[1].split()[:2]
-            span, step = hours.split("/")
-            a, b = map(int, span.split("-"))
-            return {"hours": list(range(a, b + 1, int(step))), "minute": int(minute)}
+            a, b = map(int, hours.split("-"))
+            return {"hours": list(range(a, b + 1, 2)), "minute": int(minute.split(",")[0])}
     return {"hours": [], "minute": 0}
 
 

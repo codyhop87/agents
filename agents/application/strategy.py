@@ -45,9 +45,11 @@ def current_topic(now: float | None = None) -> str:
     """Topic for this run. Changes every 2 hours (the schedule's cadence), so
     successive runs search different parts of the market. PAPER_TOPICS in .env
     (comma-separated) overrides the list."""
+    if now is None:                      # a delayed GitHub run says which slot it belongs to
+        now = float(os.getenv("PAPER_TOPIC_TS") or time.time())
     topics = [t.strip() for t in (os.getenv("PAPER_TOPICS") or "").split(",") if t.strip()]
     topics = topics or DEFAULT_TOPICS
-    slot = int((time.time() if now is None else now) // 7200)
+    slot = int(now // 7200)
     return topics[slot % len(topics)]
 
 

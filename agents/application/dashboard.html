@@ -184,12 +184,6 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
 .switcher button::before { content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--brass); background: #1b1620; }
 .switcher button:hover::before { background: #6d5632; }
 .switcher button[aria-current]::before { background: #ffd98c; box-shadow: 0 0 10px #ffc861; } .switcher button[aria-current] { color: #ffe3ab; }
-.doors { position: absolute; inset: 0; pointer-events: none; visibility: hidden; }
-.doors i { position: absolute; top: 0; bottom: 0; width: 50.2%; background: repeating-linear-gradient(90deg, #8d7448 0 3px, #a98c58 3px 26px, #b99b64 26px 40px); border: 0 solid #4d3c22; }
-.doors i:first-child { left: 0; border-right-width: 3px; } .doors i:last-child { right: 0; border-left-width: 3px; }
-.doors b { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); font: 500 44px/1 var(--sign); color: #ffd98c; background: #1b1620; padding: 10px 20px; border-radius: 3px; }
-.doors.open { animation: shown .95s; } .doors.open i:first-child { animation: left .55s .4s both cubic-bezier(.6, 0, .3, 1); } .doors.open i:last-child { animation: right .55s .4s both cubic-bezier(.6, 0, .3, 1); } .doors.open b { animation: fade .25s .35s both; }
-@keyframes shown { 0%, 99% { visibility: visible; } } @keyframes left { to { transform: translateX(-101%); } } @keyframes right { to { transform: translateX(101%); } } @keyframes fade { to { opacity: 0; } }
 @media (max-width: 1080px) {
   .room-body { grid-template-columns: minmax(0, 1fr); } .scene-box { margin: 0 auto; }
   .switcher { width: auto; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .switcher .floor { border: 0; align-items: start; }
@@ -210,9 +204,8 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
 /* ---------- the full dashboard ---------- */
 .dash { position: fixed; inset: 0; overflow: auto; z-index: 10; padding: 16px clamp(12px, 2.4vw, 36px) 40px; }
 .dash header { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 18px; }
-.dash.opening { animation: rise .35s cubic-bezier(.2, .7, .2, 1); } @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: none; z-index: 20; }
-@media (prefers-reduced-motion: reduce) { .room.alert::after, .dash.opening, .doors.open, .doors.open * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .room.alert::after { animation: none; } }
 </style>
 </head>
 <body>
@@ -278,8 +271,7 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
       <p class="doing" id="rp-line"></p>
     </section>
     <div class="room-body">
-      <div class="scene-box"><canvas id="scene" width="240" height="135" aria-hidden="true"></canvas><div id="spots"></div>
-        <div class="doors" id="doors" aria-hidden="true"><i></i><i></i><b id="doors-no"></b></div></div>
+      <div class="scene-box"><canvas id="scene" width="240" height="135" aria-hidden="true"></canvas><div id="spots"></div></div>
       <nav class="panel switcher" id="switcher" aria-label="Elevator: other rooms"></nav>
     </div>
     <div class="spot-list" id="spot-list"></div>
@@ -1454,7 +1446,7 @@ function renderRoom(r) {
   const rebuilt = !inside || inside.key !== key;
   inside = {room: r, objects, key};
   const page = $("room-page"); page.style.setProperty("--c", r.color); page.classList.toggle("halted", S.halted);
-  $("rp-avatar").style.backgroundImage = r.face; $("rp-name").textContent = r.name; $("doors-no").textContent = PLACE[r.id].no; $("rp-role").textContent = `${r.crew}: ${r.role}`;
+  $("rp-avatar").style.backgroundImage = r.face; $("rp-name").textContent = r.name; $("rp-role").textContent = `${r.crew}: ${r.role}`;
   $("rp-line").textContent = r.line(S);
   if (rebuilt) {
     const spot = (o, cls) => { const b = document.createElement("button"); b.className = cls; b.dataset.o = o.id; b.addEventListener("click", () => go(o.href || `#room/${r.id}/${o.id}`)); return b; };
@@ -1504,11 +1496,9 @@ function showPage() {
 function applyRoute() {
   const was = route; route = parseRoute();
   thingSig = null;
-  const dash = route.page === "dashboard", opening = dash && $("dash").hidden;
+  const dash = route.page === "dashboard";
   $("dash").hidden = !dash; document.body.style.overflow = dash ? "hidden" : "";
-  if (opening) $("dash").classList.add("opening");
   if (data) render();
-  if (route.page === "room" && was.room !== route.room) { const d = $("doors"); d.classList.remove("open"); void d.offsetWidth; d.classList.add("open"); }
   if (dash) {
     const target = route.section && route.section !== "sec-overview" ? $(route.section) : null;
     $("dash").scrollTop = target ? target.offsetTop - 16 : 0; $("back").focus({preventScroll: true});
