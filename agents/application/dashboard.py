@@ -11,6 +11,7 @@ import json
 import os
 import plistlib
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from pydantic import BaseModel, Field
 from agents.application import remote
 from agents.application.portfolio import gamma_market_for_token, token_price, _as_list
 from agents.application.strategy import search_settings, upcoming_runs
+from agents.utils.trading import fee_per_share
 from agents.polymarket.book import NoLiquidity, best_price
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
@@ -83,6 +85,16 @@ def market_for(token: str, fresh: bool = False):
         return hit[1] if hit else None
     _market_cache[token] = (time.time(), market)
     return market
+
+
+def sell_value(market: dict, i: int, shares: float) -> float | None:
+    """What the best bid would pay for these shares after the fee. Gamma quotes the
+    first outcome; a bid for the second is an offer to sell the first."""
+    bid, ask = market.get("bestBid"), market.get("bestAsk")
+    if len(_as_list(market["outcomes"])) != 2 or (bid if i == 0 else ask) is None:
+        return None
+    price = float(bid) if i == 0 else 1 - float(ask)
+    return shares * (price - fee_per_share(market, price))
 
 
 SCHEDULE_PLIST = Path.home() / "Library/LaunchAgents/local.polymarket-agents.paper-trade.plist"
@@ -167,6 +179,7 @@ def state():
             prices[token] = row["price"] = token_price(m, token)
             row["value"] = shares * row["price"]
             row["pnl"] = row["value"] - cost
+            row["sell_value"] = sell_value(m, tokens.index(token), shares)
         positions.append(row)
 
     snap = broker.snapshot(prices)
@@ -205,7 +218,10 @@ def state():
         "now": time.time(),
         "starting_cash": STARTING_CASH,
         "summary": {**{k: v for k, v in snap.items() if k != "positions"},
-                    "open_positions": len(positions)},
+                    "open_positions": len(positions),
+                    # cash if everything were sold now: best bids, less fees
+                    "cash_out": None if any(p.get("sell_value") is None for p in positions)
+                    else broker.cash + sum(p["sell_value"] for p in positions)},
         "positions": positions,
         "per_market": sorted(per_market.values(), key=lambda e: -e["cost"]),
         "limits": {
@@ -249,11 +265,11 @@ def _sell(req: SellRequest):
         raise HTTPException(409, "market is closed; it will settle on resolution")
     shares = guard.broker.positions[req.token][0] * req.fraction
     try:
-        bid = best_price(req.token, "SELL")
+        bid = best_price(req.token, "SELL", shares)
     except (NoLiquidity, httpx.HTTPError) as e:
         raise HTTPException(409, f"no buyer in the order book: {e}")
     try:
-        fill = guard.sell(req.token, shares, bid, reason="manual",
+        fill = guard.sell(req.token, shares, bid, reason="manual", fee=fee_per_share(m, bid),
                           context={"market_id": m.get("id"), "question": m.get("question")})
     except Refused as e:
         raise HTTPException(409, f"refused: {e}")
@@ -283,4 +299,5 @@ if __name__ == "__main__":
     import uvicorn
 
     print(f"Dashboard: http://{HOST}:{PORT}")
+    threading.Thread(target=remote.keep_nudging, daemon=True).start()
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")

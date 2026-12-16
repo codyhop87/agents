@@ -29,13 +29,18 @@ def strategy_settings() -> dict:
     min_entry_price: only consider markets whose outcomes are all priced in
         [min, 1-min]. Long shots below ~5% were where the LLM kept claiming
         10x the market's odds.
+    max_spread: skip markets whose buy and sell prices are further apart than this.
+        Their listed price is a guess: one shown at 0.33 really cost 0.68.
+    forecasts_per_run: how many markets the LLM rates each run. The best one is
+        bought; the rest are logged, so its forecasts can be scored later.
     max_edge_ratio / max_edge_abs: skip a trade when the LLM's probability is
         more than ratio x the market price, or more than abs away from it. Real
         mispricings that large are rare; an LLM that confident usually isn't.
-    min_edge: buy only if the LLM's probability beats the market price by at
-        least this much (covers the spread); otherwise there's nothing to gain.
+    min_edge: buy only if the LLM's probability beats the real cost of a share
+        (asking price plus fee) by at least this much.
     """
     return {"min_entry_price": _env_float("MIN_ENTRY_PRICE", 0.05),
+            "max_spread": _env_float("MAX_SPREAD", 0.05),
             "min_edge": _env_float("MIN_EDGE", 0.02),
             "max_edge_ratio": _env_float("MAX_EDGE_RATIO", 3.0),
             "max_edge_abs": _env_float("MAX_EDGE_ABS", 0.25)}
@@ -70,8 +75,9 @@ def upcoming_runs(hours: list[int], now: float | None = None, count: int = 8,
 def search_settings() -> dict:
     """Everything that decides what a run looks at, for display."""
     return {**strategy_settings(),
+            "forecasts_per_run": int(os.getenv("FORECASTS_PER_RUN") or 5),
             "events_to_fetch": int(os.getenv("EVENTS_TO_FETCH") or 300),
-            "event_candidates": int(os.getenv("EVENT_CANDIDATES") or 8),
+            "event_candidates": int(os.getenv("EVENT_CANDIDATES") or 20),
             "market_candidates": int(os.getenv("MARKET_CANDIDATES") or 20),
             "max_days_to_resolve": max_days_to_resolve(),
             "skip_cooldown_hours": skip_cooldown_hours()}

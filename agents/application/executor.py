@@ -1,7 +1,6 @@
 import os
 import json
 import ast
-import re
 from typing import List, Dict, Any
 
 import math
@@ -15,7 +14,8 @@ from agents.connectors.chroma import PolymarketRAG as Chroma
 from agents.utils.objects import SimpleEvent, SimpleMarket
 from agents.application.prompts import Prompter
 from agents.polymarket.polymarket import Polymarket
-from agents.utils.trading import TradeDecision, parse_best_trade
+from agents.connectors.headlines import headlines
+from agents.utils.trading import parse_forecast
 
 def retain_keys(data, keys_to_retain):
     if isinstance(data, dict):
@@ -40,7 +40,8 @@ class Executor:
         self.openai_api_key = os.getenv("OPENAI_API_KEY")
         self.llm = ChatOpenAI(
             model=default_model, #gpt-3.5-turbo"
-            temperature=0,
+            # newer reasoning models reject any temperature but 1
+            temperature=0 if default_model.startswith(("gpt-3", "gpt-4")) else 1,
         )
         self.gamma = Gamma()
         self.chroma = Chroma()
@@ -135,7 +136,7 @@ class Executor:
         print()
         print("... prompting ... ", prompt)
         print()
-        k = int(os.getenv("EVENT_CANDIDATES") or 8)
+        k = int(os.getenv("EVENT_CANDIDATES") or 20)
         return self.chroma.events(events, prompt, k=k)
 
     def map_filtered_events_to_markets(
@@ -143,21 +144,17 @@ class Executor:
     ) -> "list[SimpleMarket]":
         markets = []
         for e in filtered_events:
-            data = json.loads(e[0].json())
-            event_id = data["metadata"].get("id")
-            market_ids = data["metadata"]["markets"].split(",")
-            for market_id in market_ids:
-                market_data = self.gamma.get_market(market_id)
+            meta = json.loads(e[0].json())["metadata"]
+            for market_data in self.gamma.get_markets_by_id([m for m in meta["markets"].split(",") if m]):
                 if market_data.get("closed") or not market_data.get("active", True):
                     continue  # can't trade a closed market
                 try:
-                    formatted_market_data = self.polymarket.map_api_to_market(market_data)
-                except (KeyError, TypeError, ValueError) as e:
+                    market = self.polymarket.map_api_to_market(market_data)
+                except (KeyError, TypeError, ValueError) as err:
                     # e.g. no endDate / clobTokenIds yet: skip, don't abort the run
-                    print(f"skipping market {market_id}: missing/invalid {e}")
+                    print(f"skipping market {market_data.get('id')}: missing/invalid {err}")
                     continue
-                formatted_market_data["event_id"] = event_id
-                markets.append(formatted_market_data)
+                markets.append({**market, "event_id": meta.get("id")})
         return markets
 
     def filter_markets(self, markets, topic: str | None = None) -> "list[tuple]":
@@ -168,45 +165,19 @@ class Executor:
         k = int(os.getenv("MARKET_CANDIDATES") or 20)
         return self.chroma.markets(markets, prompt, k=k)
 
-    def source_best_trade(self, market_object) -> str:
-        market_document = market_object[0].dict()
-        market = market_document["metadata"]
-        outcome_prices = ast.literal_eval(market["outcome_prices"])
-        outcomes = ast.literal_eval(market["outcomes"])
-        question = market["question"]
-        description = market_document["page_content"]
-
-        prompt = self.prompter.superforecaster(question, description, outcomes)
-        print()
-        print("... prompting ... ", prompt)
-        print()
-        result = self.llm.invoke(prompt)
-        content = result.content
-
-        print("result: ", content)
-        print()
-        prompt = self.prompter.one_best_trade(content, outcomes, outcome_prices)
-        print("... prompting ... ", prompt)
-        print()
-        result = self.llm.invoke(prompt)
-        content = result.content
-
-        print("result: ", content)
-        print()
-        return content
-
-    def format_trade_prompt_for_execution(
-        self, best_trade: str, outcomes, balance: float | None = None
-    ) -> "tuple[TradeDecision, float]":
-        """Parse the LLM's trade into (decision incl. chosen outcome, amount in USD).
-
-        USD amount = decision.size_fraction * balance. balance defaults to the
-        paper broker's cash so this works without a wallet.
-        """
-        decision = parse_best_trade(best_trade, outcomes)
-        if balance is None:
-            balance = self.polymarket.guard.broker.cash
-        return decision, decision.size_fraction * balance
+    def forecast(self, market_object) -> "tuple[float, str]":
+        """The LLM's probability for the market's first outcome, and its full reply."""
+        document = market_object[0].dict()
+        market = document["metadata"]
+        event = market.get("event_title") or ""
+        news = headlines(market["question"]) or (headlines(event) if event else [])
+        prompt = self.prompter.forecast(
+            market["question"], document["page_content"], ast.literal_eval(market["outcomes"]),
+            float(ast.literal_eval(market["outcome_prices"])[0]),
+            str(market.get("end")), market.get("game_start") or "", news, event)
+        reply = self.llm.bind(response_format={"type": "json_object"}).invoke(prompt).content
+        print(f"forecast for {market['question']!r} using {len(news)} headlines: {reply}")
+        return parse_forecast(reply), reply
 
     def source_best_market_to_create(self, filtered_markets) -> str:
         prompt = self.prompter.create_new_market(filtered_markets)

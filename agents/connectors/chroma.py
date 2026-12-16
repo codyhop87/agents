@@ -112,6 +112,9 @@ class PolymarketRAG:
             metadata["clob_token_ids"] = record.get("clob_token_ids")
             metadata["event_id"] = record.get("event_id")
             metadata["end"] = record.get("end")
+            metadata["game_start"] = record.get("game_start") or ""
+            metadata["event_title"] = record.get("event_title") or ""
+            metadata["fees"] = record.get("fees") or "{}"
 
             return metadata
 

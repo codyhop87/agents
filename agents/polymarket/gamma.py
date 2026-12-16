@@ -174,10 +174,20 @@ class GammaMarketClient:
             }
         )
 
+    def get_markets_by_id(self, market_ids: "list[str]") -> "list[dict]":
+        """Many markets in a few requests. Gamma leaves out closed ones."""
+        out = []
+        for i in range(0, len(market_ids), 50):
+            res = httpx.get(self.gamma_markets_endpoint, timeout=60,
+                            params=[("id", m) for m in market_ids[i:i + 50]] + [("limit", 50)])
+            res.raise_for_status()
+            out += res.json()
+        return out
+
     def get_market(self, market_id: int) -> dict():
         url = self.gamma_markets_endpoint + "/" + str(market_id)
-        print(url)
-        response = httpx.get(url)
+        response = httpx.get(url, timeout=30)
+        response.raise_for_status()
         return response.json()
 
 

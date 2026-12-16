@@ -1,25 +1,31 @@
 from agents.application.executor import Executor as Agent
 from agents.polymarket.gamma import GammaMarketClient as Gamma
 from agents.polymarket.polymarket import Polymarket
-from agents.application.strategy import DEFAULT_TOPICS, current_topic, strategy_settings  # noqa: F401
+from agents.application.strategy import (DEFAULT_TOPICS, current_topic, search_settings,  # noqa: F401
+                                         strategy_settings)
 from agents.application.portfolio import (
     apply_exit_rules,
     gamma_market_for_token,
     settle_resolved,
     tag_positions,
 )
-from agents.utils.trading import (max_days_to_resolve, opposite_buy, resolves_in_window,
+from agents.polymarket.book import NoLiquidity
+from agents.utils.trading import (has_started, max_days_to_resolve, resolves_in_window,
                                   skip_cooldown_hours)
 from guardrails import Refused, run_bounded
 
 import ast
 import shutil
+from pathlib import Path
 
 
-def no_edge(llm_prob: float, market_price: float, s: dict) -> str | None:
+PER_EVENT = 3        # candidates taken from any one event
+
+
+def no_edge(llm_prob: float, market_price: float, s: dict, what: str = "market price") -> str | None:
     if llm_prob < market_price + s["min_edge"]:
         return (f"no edge: LLM estimate {llm_prob:.3f} is not at least "
-                f"{s['min_edge']:g} above the market price {market_price:.3f}")
+                f"{s['min_edge']:g} above the {what} {market_price:.3f}")
     return None
 
 
@@ -89,10 +95,13 @@ class Trader:
         # Settle first so the daily-loss cap sees today's losses. If that
         # fails, don't trade on stale numbers (fail closed).
         try:
-            self.maintain_positions()
+            run_bounded(self.maintain_positions, attempts, delay)
         except Exception as e:
-            self._log("error", stage="maintain", error=f"{type(e).__name__}: {e}")
+            self._log("error", stage="maintain", error=str(e))
             print(f"Not trading: could not settle positions: {e}")
+            return None
+        if Path(self.polymarket.guard.limits.kill_switch_file).exists():
+            self._log("skipped", reason="trading is halted")       # and no LLM spend
             return None
         try:
             return run_bounded(self._one_best_trade_attempt, attempts, delay)
@@ -123,61 +132,47 @@ class Trader:
             print(f"3. FOUND {len(markets)} MARKETS")
 
             print()
-            filtered_markets = self.agent.filter_markets(markets, topic)
-            print(f"4. FILTERED {len(filtered_markets)} MARKETS")
-            if not filtered_markets:
-                raise ValueError("no markets left after filtering")
-
-            market = self._first_unheld(filtered_markets)
-            if market is None:
-                # Not an error: retrying would pick the same markets again.
+            candidates = self.tradeable(markets)       # before ranking, so the top 20 are all usable
+            print(f"4. {len(candidates)} TRADEABLE MARKETS")
+            if not candidates:
+                # Not an error: retrying would find the same markets again.
                 self._log("skipped", reason="no candidate is unheld, new, resolving soon and fairly priced",
-                          topic=topic, candidates=[m[0].dict()["metadata"].get("id")
-                                      for m in filtered_markets])
-                print("5. SKIPPED: no unheld, tradeable candidate market")
+                          topic=topic, candidates=[m.get("id") for m in markets][:50])
                 return None
-            metadata = market[0].dict()["metadata"]
-            ctx.update(market_id=metadata.get("id"), question=metadata.get("question"))
+            filtered_markets = self.agent.filter_markets(candidates, topic)
 
             stage = "llm"
-            best_trade = self.agent.source_best_trade(market)
-            ctx["llm_output"] = best_trade
-            print(f"5. CALCULATED TRADE {best_trade}")
+            rated, failed = [], []
+            for market in self._shortlist(filtered_markets):
+                meta = market[0].dict()["metadata"]
+                seen = {**ctx, "market_id": meta.get("id"), "question": meta.get("question")}
+                try:
+                    rated.append(self._rate(market, seen))
+                except Exception as e:
+                    failed.append((e, seen))
+            if not rated:
+                ctx = failed[0][1]
+                raise failed[0][0]
+            for e, seen in failed:
+                self._log("error", stage=stage, error=f"{type(e).__name__}: {e}", **seen)
 
-            stage = "parse"
-            outcomes = ast.literal_eval(metadata["outcomes"])
-            decision, amount = self.agent.format_trade_prompt_for_execution(
-                best_trade, outcomes
-            )
-            if decision.side == "SELL":
-                # "Sell Yes" (it's overpriced) is the same bet as "buy No"; the
-                # paper broker only buys, so restate it that way.
-                flipped = opposite_buy(decision, outcomes)
-                if flipped is None:
-                    ctx.update(llm_price=decision.price, side="SELL", outcome=decision.outcome)
-                    self._log("skipped", reason="SELL on a market without exactly two outcomes", **ctx)
-                    print("6. SKIPPED: SELL on a market without exactly two outcomes")
-                    return None
-                ctx["flipped_from"] = f"SELL {decision.outcome} at {decision.price:g}"
-                decision = flipped
-            ctx.update(llm_price=decision.price, size_fraction=decision.size_fraction,
-                       side=decision.side, outcome=decision.outcome)
-
-            prices = dict(zip([str(o).lower() for o in outcomes],
-                              ast.literal_eval(metadata["outcome_prices"])))
-            market_price = float(prices[decision.outcome.lower()])
-            s = strategy_settings()
-            why = no_edge(decision.price, market_price, s) or implausible_edge(decision.price, market_price, s)
-            if why:
-                self._log("skipped", reason=why, market_price=market_price, **ctx)
-                print(f"6. SKIPPED: {why}")
+            # Only the best one is bought. Every forecast is logged, so they can be scored.
+            good = sorted((r for r in rated if not r["why"]), key=lambda r: -r["edge"])
+            for r in rated:
+                if r["why"]:
+                    self._log("skipped", reason=r["why"], **r["ctx"])
+            for r in good[1:]:
+                self._log("skipped", reason="another market this run had a bigger edge",
+                          try_again=True, **r["ctx"])
+            print(f"5. RATED {len(rated)} MARKETS, {len(good)} WORTH BUYING")
+            if not good:
                 return None
 
-            stage = "order"
+            stage, best = "order", good[0]
+            ctx = best["ctx"]
             # Paper trade only: Guard clamps size and enforces limits, then logs.
             trade = self.polymarket.execute_market_order(
-                market, amount, decision.outcome, context=ctx
-            )
+                best["market"], self._stake(), ctx["outcome"], context=ctx)
             print(f"6. PAPER TRADED {trade}")
             return trade
         except Refused:
@@ -187,44 +182,86 @@ class Trader:
             print(f"Error at {stage}: {e}")
             raise
 
+    def _stake(self) -> float:
+        """A flat 10% of cash (Guard caps it). Not sized by edge: the LLM's edges are
+        unproven, and betting more on the biggest ones would bet most on its worst errors."""
+        return 0.1 * self.polymarket.guard.broker.cash
+
+    def _rate(self, market, ctx: dict) -> dict:
+        """Forecast one market, then see whether either side is worth its real cost."""
+        meta = market[0].dict()["metadata"]
+        outcomes = ast.literal_eval(meta["outcomes"])
+        prices = [float(p) for p in ast.literal_eval(meta["outcome_prices"])]
+        first, reply = self.agent.forecast(market)
+        i = 0 if first >= prices[0] else 1                # the side the LLM thinks is too cheap
+        prob, price = (first, 1 - first)[i], prices[i]
+        ctx = {**ctx, "llm_output": reply, "llm_price": round(prob, 6), "market_price": price,
+               "outcome": outcomes[i], "side": "BUY"}
+        s, cost = strategy_settings(), price
+        why = no_edge(prob, price, s) or implausible_edge(prob, price, s)
+        if not why:
+            try:
+                ask, fee = self.polymarket.buy_price(meta, outcomes[i], self._stake())
+                cost = ask + fee
+                ctx["cost_per_share"] = round(cost, 6)
+                why = no_edge(prob, cost, s, "cost with fee")
+            except NoLiquidity:
+                why = "not enough sellers in the order book"
+        return {"market": market, "ctx": ctx, "why": why, "edge": prob - cost}
+
     def recently_passed(self) -> set[str]:
         """Market ids skipped or refused within the cooldown window."""
         hours = skip_cooldown_hours()
         if not hours or not self.decision_log:
             return set()
         return {str(r["market_id"]) for r in self.decision_log.recent(hours * 3600)
-                if r.get("status") in ("skipped", "refused") and r.get("market_id") is not None}
+                if r.get("status") in ("skipped", "refused") and r.get("market_id") is not None
+                and not r.get("try_again")}
 
-    def _first_unheld(self, markets):
-        """Highest-ranked candidate that is not already held (same market or same
-        event), was not skipped or refused recently, resolves within the window,
-        and whose outcomes are all priced within [min_entry, 1-min_entry], so no
-        LLM call is spent on long shots, repeats, or markets the caps would block."""
+    def _shortlist(self, markets) -> list:
+        """The highest-ranked candidates, one per event, up to forecasts_per_run."""
+        out, events = [], set()
+        for m in markets:
+            meta = m[0].dict()["metadata"]
+            event = meta.get("event_id") or f"market {meta.get('id')}"
+            if event not in events:
+                events.add(event)
+                out.append(m)
+        return out[:search_settings()["forecasts_per_run"]]
+
+    def tradeable(self, markets: list[dict]) -> list[dict]:
+        """Markets worth asking the LLM about: not already held (same market or event),
+        not passed on recently, two outcomes, resolving within the window, tightly quoted, not
+        a match already being played, and priced within [min_entry, 1-min_entry]."""
         broker = self.polymarket.guard.broker
         held_tokens, held_markets = set(broker.positions), broker.held_markets()
         held_events = broker.held_events()
         passed = self.recently_passed()
         days = max_days_to_resolve()
-        lo = strategy_settings()["min_entry_price"]
-        for m in markets:
-            meta = m[0].dict()["metadata"]
-            tokens = {str(t) for t in ast.literal_eval(meta["clob_token_ids"])}
-            if str(meta.get("id")) in held_markets or tokens & held_tokens:
-                continue
-            if meta.get("event_id") is not None and str(meta["event_id"]) in held_events:
-                continue
-            if str(meta.get("id")) in passed:
-                continue
-            if not resolves_in_window(meta.get("end"), days):
-                continue
+        s = strategy_settings()
+        lo, out = s["min_entry_price"], []
+        for meta in markets:
             try:
+                tokens = {str(t) for t in ast.literal_eval(meta["clob_token_ids"])}
                 prices = [float(p) for p in ast.literal_eval(meta["outcome_prices"])]
             except (ValueError, SyntaxError, TypeError):
                 continue
-            if not prices or not all(lo <= p <= 1 - lo for p in prices):
-                continue
-            return m
-        return None
+            if (str(meta.get("id")) not in held_markets | passed
+                    and not tokens & held_tokens
+                    and (meta.get("event_id") is None or str(meta["event_id"]) not in held_events)
+                    and resolves_in_window(meta.get("end"), days)
+                    and float(meta.get("spread") or 0) <= s["max_spread"]
+                    and not has_started(meta.get("game_start"))
+                    and len(prices) == 2 and all(lo <= p <= 1 - lo for p in prices)):
+                out.append(meta)
+        # A big event can have hundreds of markets; keep its most traded few
+        out.sort(key=lambda m: -(m.get("liquidity") or 0))
+        kept, per_event = [], {}
+        for m in out:
+            n = per_event[m.get("event_id")] = per_event.get(m.get("event_id"), 0) + 1
+            if n <= PER_EVENT or m.get("event_id") is None:
+                kept.append(m)
+        return kept
 
     def maintain_positions(self) -> list:
         """Settle resolved markets, then apply exit rules (take-profit,

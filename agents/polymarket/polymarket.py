@@ -1,6 +1,7 @@
 # core polymarket api
 # https://github.com/Polymarket/py-clob-client/tree/main/examples
 
+import json
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -12,7 +13,7 @@ from py_clob_client.clob_types import OrderBookSummary
 
 from agents.polymarket.book import best_price
 from agents.utils.objects import SimpleMarket, SimpleEvent
-from agents.utils.trading import MIN_HOURS_TO_RESOLVE, max_days_to_resolve, token_id_for_outcome
+from agents.utils.trading import MIN_HOURS_TO_RESOLVE, fee_per_share, max_days_to_resolve, token_id_for_outcome
 from guardrails import DecisionLog, Guard, Limits, PaperBroker
 
 load_dotenv()
@@ -111,6 +112,10 @@ class Polymarket:
             "outcomes": str(market["outcomes"]),
             "outcome_prices": str(market["outcomePrices"]),
             "clob_token_ids": str(market["clobTokenIds"]),
+            "liquidity": float(market.get("liquidityNum") or market.get("liquidity") or 0),
+            "event_title": str(((market.get("events") or [{}])[0]).get("title") or ""),
+            "game_start": str(market.get("gameStartTime") or ""),
+            "fees": json.dumps({k: market.get(k) for k in ("feesEnabled", "feeSchedule")}),
         }
         if token_id:
             market["clob_token_ids"] = token_id
@@ -215,18 +220,24 @@ class Polymarket:
     def execute_market_order(
         self, market, amount: float, outcome: str, context: dict | None = None
     ) -> dict:
-        """Paper-buy `amount` USD of the outcome the LLM chose, via Guard.
+        """Paper-buy `amount` USD of the chosen outcome, via Guard.
 
         `market` is the (Document, score) pair returned by Executor.filter_markets.
         """
         metadata = market[0].dict()["metadata"]
         token_id = token_id_for_outcome(metadata, outcome)
-        price = self.quote(token_id, "BUY")  # best ask: what a buy really pays
+        price, fee = self.buy_price(metadata, outcome, amount)
         ctx = {"market_id": metadata.get("id"), "question": metadata.get("question"),
                "outcome": outcome, **(context or {})}
         return self.guard.place(token_id, float(amount), price, context=ctx,
                                 market_id=metadata.get("id"),
-                                event_id=metadata.get("event_id"))
+                                event_id=metadata.get("event_id"), fee=fee)
+
+    def buy_price(self, metadata: dict, outcome: str, amount: float) -> "tuple[float, float]":
+        """What a share really costs when buying `amount` USD: (average ask, fee)."""
+        usd = min(float(amount), self.guard.limits.max_trade_usd)
+        price = self.quote(token_id_for_outcome(metadata, outcome), "BUY", usd)
+        return price, fee_per_share(json.loads(metadata.get("fees") or "{}"), price)
 
     def get_usdc_balance(self, post=httpx.post) -> float:
         """Wallet USDC balance via a read-only eth_call of balanceOf(address)."""

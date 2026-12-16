@@ -159,11 +159,12 @@ class PaperBroker:
         self.positions[token_id] = (s + shares, c + usd)
 
     def buy(self, token_id: str, usd: float, price: float, market_id=None,
-            event_id=None) -> dict:
-        shares = usd / price
+            event_id=None, fee: float = 0.0) -> dict:
+        """Spend `usd` in total; `fee` is the exchange's charge per share."""
+        shares = usd / (price + fee)
         self._apply(token_id, usd, shares, market_id, event_id)
         rec = {"ts": time.time(), "side": "BUY", "token": token_id,
-               "usd": usd, "price": price, "shares": shares}
+               "usd": usd, "price": price, "shares": shares, "fee": shares * fee}
         if market_id is not None:
             rec["market"] = str(market_id)
         if event_id is not None:
@@ -191,15 +192,15 @@ class PaperBroker:
         self.cash += rec["proceeds"]
         self.closed.append(rec)
 
-    def sell(self, token_id: str, shares: float, price: float) -> dict:
+    def sell(self, token_id: str, shares: float, price: float, fee: float = 0.0) -> dict:
         """Sell shares at `price`; cost basis is removed at the average cost."""
         held, cost = self.positions[token_id]
         shares = min(shares, held)
         cost_out = cost * shares / held
-        proceeds = shares * price
+        proceeds = shares * (price - fee)
         rec = {"ts": time.time(), "side": "SELL", "token": token_id,
                "shares": shares, "price": price, "proceeds": proceeds,
-               "cost": cost_out, "pnl": proceeds - cost_out}
+               "cost": cost_out, "pnl": proceeds - cost_out, "fee": shares * fee}
         if token_id in self.markets:
             rec["market"] = self.markets[token_id]
         if token_id in self.events:
@@ -331,7 +332,8 @@ class Guard:
             self.day, self.trades_today = today, 0
 
     def place(self, token_id: str, requested_usd: float, price: float,
-              context: dict | None = None, market_id=None, event_id=None) -> dict:
+              context: dict | None = None, market_id=None, event_id=None,
+              fee: float = 0.0) -> dict:
         """Returns the fill, or raises Refused. Never retries on its own.
 
         Every call (fill or refusal) is written to the decision log, if set,
@@ -343,7 +345,7 @@ class Guard:
             with self.broker.locked():
                 self._sync()
                 fill = self._check_and_fill(token_id, requested_usd, price,
-                                            market_id, event_id)
+                                            market_id, event_id, fee)
         except Refused as e:
             if self.decision_log:
                 self.decision_log.write("refused", reason=str(e), **base)
@@ -364,7 +366,7 @@ class Guard:
             return self.broker.settle(token_id, payout_per_share)
 
     def sell(self, token_id: str, shares: float, price: float,
-             reason: str = "manual", context: dict | None = None) -> dict:
+             reason: str = "manual", context: dict | None = None, fee: float = 0.0) -> dict:
         """Sell (part of) a held position. Risk-reducing, so it does not count
         toward the daily trade cap, but the kill switch still halts it."""
         base = {"token": token_id, "side": "SELL", "requested_shares": shares,
@@ -380,7 +382,7 @@ class Guard:
                 self._sync()
                 if token_id not in self.broker.positions:
                     raise Refused("no position to sell")
-                fill = self.broker.sell(token_id, shares, price)
+                fill = self.broker.sell(token_id, shares, price, fee)
         except Refused as e:
             if self.decision_log:
                 self.decision_log.write("refused", reason=str(e), **base)
@@ -390,7 +392,7 @@ class Guard:
         return fill
 
     def _check_and_fill(self, token_id: str, requested_usd: float,
-                        price: float, market_id=None, event_id=None) -> dict:
+                        price: float, market_id=None, event_id=None, fee: float = 0.0) -> dict:
         self._roll_day()
         L = self.limits
         if Path(L.kill_switch_file).exists():
@@ -414,7 +416,7 @@ class Guard:
         if usd > self.broker.cash:
             raise Refused("insufficient paper cash")
         self.trades_today += 1
-        return self.broker.buy(token_id, usd, price, market_id, event_id)
+        return self.broker.buy(token_id, usd, price, market_id, event_id, fee)
 
 
 class Refused(Exception):

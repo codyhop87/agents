@@ -8,7 +8,9 @@ import pytest
 
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 from agents.utils.trading import (
-    parse_best_trade,
+    fee_per_share,
+    has_started,
+    parse_forecast,
     price_for_outcome,
     token_id_for_outcome,
 )
@@ -40,7 +42,7 @@ BOOK = {"TOKEN_YES": (0.30, 0.30), "TOKEN_NO": (0.70, 0.70),
         "SNOW_YES": (0.30, 0.30), "SNOW_NO": (0.70, 0.70)}
 
 
-def fake_quote(token, side):
+def fake_quote(token, side, size=None):
     bid, ask = BOOK[token]
     return ask if side == "BUY" else bid
 
@@ -68,20 +70,15 @@ def env(tmp_path, monkeypatch):
 
 # --- parsing / outcome selection -------------------------------------------
 
-def test_parse_picks_llm_outcome_case_insensitively():
-    d = parse_best_trade("outcome: yes,\n price:0.35,\n size:0.1,\n side:BUY,", ["Yes", "No"])
-    assert (d.outcome, d.price, d.size_fraction, d.side) == ("Yes", 0.35, 0.1, "BUY")
+def test_parse_forecast():
+    assert parse_forecast('{"reason": "r", "probability": 0.35}') == 0.35
 
 
-@pytest.mark.parametrize("text", [
-    "price:0.5, size:0.1, side:BUY,",                  # no outcome at all
-    "outcome:Maybe, price:0.5, size:0.1, side:BUY,",   # not a market outcome
-    "outcome:Yes, size:0.1, side:BUY,",                # no price
-    "outcome:Yes, price:0.5, size:5, side:BUY,",       # size not a fraction
-])
+@pytest.mark.parametrize("text", ["nope", "{}", '{"probability": 35}', '{"probability": "0.3"}',
+                                  '{"probability": null}', '{"probability": true}'])
 def test_parse_refuses_to_guess(text):
-    with pytest.raises(ValueError):
-        parse_best_trade(text, ["Yes", "No"])
+    with pytest.raises((ValueError, KeyError)):
+        parse_forecast(text)
 
 
 def test_token_and_price_follow_chosen_outcome():
@@ -157,9 +154,8 @@ def test_guard_logs_refusals(env, tmp_path):
 class FakeAgent:
     """Stands in for Executor: no LLM, no Chroma."""
 
-    def __init__(self, pm, llm_output="outcome:Yes,\nprice:0.4,\nsize:0.5,\nside:BUY,",
-                 fail=None):
-        self.pm, self.llm_output, self.fail, self.calls = pm, llm_output, fail, 0
+    def __init__(self, pm, prob=0.4, fail=None):
+        self.pm, self.prob, self.fail, self.calls = pm, prob, fail, 0
 
     topics = ()
 
@@ -168,22 +164,23 @@ class FakeAgent:
         return events
 
     def map_filtered_events_to_markets(self, events):
-        return [META]
+        return [doc.metadata for doc, _ in self.candidates]
 
     candidates = [MARKET]
 
     def filter_markets(self, markets, topic=None):
-        return self.candidates
+        return [c for c in self.candidates if c[0].metadata in markets]
 
-    def source_best_trade(self, market):
+    def forecast(self, market):
+        """`prob` is one number, or {question: number}. It is for the first outcome."""
         self.calls += 1
         if self.fail:
             raise self.fail
-        return self.llm_output
-
-    def format_trade_prompt_for_execution(self, best_trade, outcomes):
-        d = parse_best_trade(best_trade, outcomes)
-        return d, d.size_fraction * self.pm.guard.broker.cash
+        q = market[0].metadata["question"]
+        p = self.prob[q] if isinstance(self.prob, dict) else self.prob
+        if isinstance(p, Exception):
+            raise p
+        return p, f"says {p}"
 
 
 def make_trader(pm, lookup=None, **kw):
@@ -201,8 +198,8 @@ def test_one_best_trade_paper_fills_llm_outcome_and_logs(env):
     assert fill["token"] == "TOKEN_YES"
     (rec,) = read_log(log)
     assert rec["status"] == "filled" and rec["outcome"] == "Yes"
-    assert rec["llm_output"].startswith("outcome:Yes")
-    assert rec["requested_usd"] == 50.0      # 0.5 * $100 paper cash, pre-clamp
+    assert rec["llm_output"] == "says 0.4" and rec["market_price"] == 0.30
+    assert rec["requested_usd"] == 10.0      # 10% of $100 paper cash, pre-clamp
 
 
 def test_one_best_trade_retry_is_bounded(env):
@@ -214,64 +211,129 @@ def test_one_best_trade_retry_is_bounded(env):
     assert statuses == ["error", "error", "error", "gave_up"]
 
 
-def test_one_best_trade_never_retries_a_refusal(env, tmp_path):
+def test_one_best_trade_never_retries_a_refusal(env):
     pm, log = env
-    (tmp_path / "KILL").touch()
+    pm.guard.limits.max_open_exposure_usd = 1
     t, agent = make_trader(pm)
     assert t.one_best_trade(attempts=3, delay=0) is None
     assert agent.calls == 1
     assert [r["status"] for r in read_log(log)] == ["refused"]
 
 
-def test_one_best_trade_logs_unparseable_llm_output(env):
+def test_halted_run_spends_nothing_on_the_llm(env, tmp_path):
     pm, log = env
-    t, _ = make_trader(pm, llm_output="price:0.5, size:0.1, side:BUY,")  # no outcome
-    assert t.one_best_trade(attempts=2, delay=0) is None
-    recs = read_log(log)
-    assert [r["status"] for r in recs] == ["error", "error", "gave_up"]
-    assert recs[0]["stage"] == "parse"
-    assert pm.guard.broker.positions == {}   # nothing bought on a guess
+    (tmp_path / "KILL").touch()
+    t, agent = make_trader(pm)
+    assert t.one_best_trade(delay=0) is None and agent.calls == 0
+    assert read_log(log)[-1]["reason"] == "trading is halted"
 
 
-def test_sell_verdict_buys_the_other_side(env):
+def test_buys_the_second_outcome_when_the_first_is_too_dear(env):
     pm, log = env
-    # Market: No at 0.70. LLM: "No is overpriced, it's 60%" => Yes is 40% vs 0.30.
-    t, _ = make_trader(pm, llm_output="outcome:No, price:0.6, size:0.1, side:SELL,")
-    fill = t.one_best_trade(delay=0)
-    assert fill["token"] == "TOKEN_YES"
+    t, _ = make_trader(pm, prob=0.2)                    # Yes 20% vs 0.30, so No is 80% vs 0.70
+    assert t.one_best_trade(delay=0)["token"] == "TOKEN_NO"
     (rec,) = read_log(log)
-    assert rec["status"] == "filled" and rec["outcome"] == "Yes" and rec["side"] == "BUY"
-    assert rec["llm_price"] == pytest.approx(0.4)
-    assert rec["flipped_from"] == "SELL No at 0.6"
-
-
-def test_sell_verdict_without_edge_on_the_other_side_is_skipped(env):
-    pm, log = env
-    # "Sell No at 0.75" contradicts itself: No's market price is only 0.70,
-    # so the other side (Yes at 0.25 vs 0.30) has no edge.
-    t, _ = make_trader(pm, llm_output="outcome:No, price:0.75, size:0.1, side:SELL,")
-    assert t.one_best_trade(delay=0) is None
-    (rec,) = read_log(log)
-    assert rec["status"] == "skipped" and rec["reason"].startswith("no edge")
-    assert pm.guard.broker.positions == {}
+    assert rec["outcome"] == "No" and rec["llm_price"] == pytest.approx(0.8)
 
 
 def test_buy_without_edge_is_skipped(env):
     pm, log = env
-    t, agent = make_trader(pm, llm_output="outcome:Yes, price:0.31, size:0.1, side:BUY,")
+    t, agent = make_trader(pm, prob=0.31)
     assert t.one_best_trade(delay=0) is None            # 0.31 vs 0.30: inside the 2-point margin
     assert read_log(log)[0]["reason"].startswith("no edge")
     assert agent.calls == 1                             # a decision, not retried
 
 
-def test_opposite_buy_needs_two_outcomes():
-    from agents.utils.trading import TradeDecision, opposite_buy
-    d = TradeDecision(price=0.65, size_fraction=0.1, side="SELL", outcome="Yes")
-    flipped = opposite_buy(d, "['Yes', 'No']")
-    assert (flipped.outcome, flipped.side, flipped.size_fraction) == ("No", "BUY", 0.1)
-    assert flipped.price == pytest.approx(0.35)
-    assert opposite_buy(TradeDecision(0.65, 0.1, "SELL", "Lakers"), ["Lakers", "Celtics"]).outcome == "Celtics"
-    assert opposite_buy(d, ["A", "B", "C"]) is None
+def test_edge_is_measured_against_the_real_cost(env):
+    pm, log = env
+    pm.quote = lambda token, side, size=None: 0.45      # listed at 0.30, but nobody sells there
+    t, _ = make_trader(pm, prob=0.4)
+    assert t.one_best_trade(delay=0) is None
+    (rec,) = read_log(log)
+    assert "cost with fee 0.450" in rec["reason"] and pm.guard.broker.positions == {}
+
+
+def test_best_of_several_forecasts_is_bought_and_all_are_logged(env):
+    pm, log = env
+    t, agent = make_trader(pm, prob={"Will it rain?": 0.36, "Will it snow?": 0.50})
+    agent.candidates = [MARKET, MARKET2]
+    assert t.one_best_trade(delay=0)["token"] == "SNOW_YES"
+    runner_up, bought = read_log(log)
+    assert bought["status"] == "filled" and runner_up["llm_price"] == 0.36
+    assert t.recently_passed() == set()                 # a runner-up may be bought next time
+
+
+def test_one_failed_forecast_does_not_sink_the_run(env):
+    pm, log = env
+    t, agent = make_trader(pm, prob={"Will it rain?": ValueError("bad reply"), "Will it snow?": 0.50})
+    agent.candidates = [MARKET, MARKET2]
+    assert t.one_best_trade(delay=0)["token"] == "SNOW_YES"
+    assert [r["status"] for r in read_log(log)] == ["error", "filled"]
+
+
+def test_only_one_forecast_per_event_and_no_more_than_the_limit(env, monkeypatch):
+    pm, _ = env
+    t, _ = make_trader(pm)
+    ms = [(FakeDoc({**META, "id": i, "event_id": str(i // 2)}), 0.1) for i in range(20)]
+    assert [m[0].metadata["id"] for m in t._shortlist(ms)] == [0, 2, 4, 6, 8]
+
+
+def test_fees_follow_the_markets_schedule():
+    m = {"feesEnabled": True, "feeSchedule": {"rate": 0.05, "exponent": 1}}
+    assert fee_per_share(m, 0.5) == pytest.approx(0.0125)
+    assert fee_per_share({**m, "feesEnabled": False}, 0.5) == 0 == fee_per_share({}, 0.5)
+
+
+def test_fees_are_paid_on_both_sides_and_survive_a_restart(env):
+    pm, _ = env
+    b = pm.guard.broker
+    meta = {**META, "fees": json.dumps({"feesEnabled": True, "feeSchedule": {"rate": 0.05, "exponent": 1}})}
+    fill = pm.execute_market_order((FakeDoc(meta), 1), 5, "Yes")
+    each = 0.05 * 0.3 * 0.7
+    assert fill["usd"] == 5 and fill["shares"] == pytest.approx(5 / (0.3 + each))
+    sale = pm.guard.sell("TOKEN_YES", fill["shares"], 0.30, fee=each)
+    assert sale["pnl"] == pytest.approx(-2 * each * fill["shares"])
+    assert PaperBroker(log_path=b.log_path).cash == pytest.approx(b.cash)
+
+
+def test_games_already_under_way_are_not_candidates(env):
+    pm, _ = env
+    t, _ = make_trader(pm)
+    now = datetime.now(timezone.utc)
+    fmt = "%Y-%m-%d %H:%M:%S+00"                        # Gamma's format
+    assert has_started((now - timedelta(hours=1)).strftime(fmt))
+    assert not has_started((now + timedelta(hours=5)).strftime(fmt)) and not has_started("")
+    assert t.tradeable([{**META, "game_start": (now - timedelta(hours=1)).strftime(fmt)}]) == []
+    assert len(t.tradeable([{**META, "game_start": (now + timedelta(hours=5)).strftime(fmt)}])) == 1
+
+
+def test_wide_markets_are_skipped_and_one_event_cannot_crowd_out_the_rest(env):
+    pm, _ = env
+    t, _ = make_trader(pm)
+    assert t.tradeable([{**META, "spread": 0.35}]) == []
+    ms = [{**META, "id": i, "event_id": "a", "liquidity": i} for i in range(9)] + [{**META, "id": 99, "event_id": "b"}]
+    assert [m["id"] for m in t.tradeable(ms)] == [8, 7, 6, 99]
+
+
+def test_headlines_never_stop_a_run(monkeypatch):
+    import httpx
+    from agents.connectors.headlines import headlines
+    monkeypatch.delenv("HEADLINES", raising=False)
+    rss = b"""<rss><channel><item><title>Rain due</title><pubDate>Tue, 15 Dec 2026 08:00:00 GMT</pubDate></item>
+              <item><title>Dry spell</title><pubDate>Wed, 16 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>"""
+
+    def reply(content, code=200):
+        return lambda url, **k: httpx.Response(code, content=content, request=httpx.Request("GET", url))
+
+    assert headlines("Will it rain?", get=reply(rss)) == ["2026-12-16: Dry spell", "2026-12-15: Rain due"]
+    assert headlines("Will it rain?", get=reply(b"<html")) == [] == headlines("x", get=reply(b"", 503))
+
+
+def test_forecast_prompt_has_the_date_price_and_news():
+    from agents.application.prompts import Prompter
+    text = Prompter().forecast("Will it rain?", "rules", ["Yes", "No"], 0.3, "2026-12-31", "", ["a headline"])
+    assert f"{datetime.today():%Y-%m-%d}" in text and "a headline" in text
+    assert "'Yes' at 0.300" in text and "<class" not in text
 
 
 def test_paper_mode_includes_restricted_events_but_live_would_not(env):
@@ -298,8 +360,8 @@ def test_market_mapping_skips_closed_and_incomplete_markets(env):
            "3": good | {"id": "3", "closed": True}}
 
     class FakeGamma:
-        def get_market(self, market_id):
-            return raw[market_id]
+        def get_markets_by_id(self, ids):
+            return [raw[i] for i in ids]
 
     class FakeEvent:
         def json(self):
@@ -325,11 +387,16 @@ def test_settle_resolved_only_settles_resolved_markets(env):
     pm, log = env
     pm.execute_market_order(MARKET, 3, "Yes")           # 10 sh @ 0.30
     assert settle_resolved(pm.guard, lambda t: gamma_market(closed=True)) == []
-    (rec,) = settle_resolved(pm.guard,
-                             lambda t: gamma_market(True, True, ("1", "0")))
+    won = {**gamma_market(True, False, ("1", "0")), "resolutionStatus": "resolved"}   # Gamma's new field
+    (rec,) = settle_resolved(pm.guard, lambda t: won)
     assert rec["pnl"] == pytest.approx(7.0)
     assert pm.guard.broker.positions == {}
     assert read_log(log)[-1]["status"] == "settled"
+
+
+def test_settle_still_accepts_the_old_resolved_field():
+    from agents.application.portfolio import is_resolved
+    assert is_resolved(gamma_market(True, True)) and not is_resolved(gamma_market(False, True))
 
 
 def test_report_marks_positions(env):
@@ -394,7 +461,7 @@ def priced(yes, no=None):
 
 
 def at(yes):
-    return lambda token, side: yes if token == "TOKEN_YES" else 1 - yes
+    return lambda token, side, size=None: yes if token == "TOKEN_YES" else 1 - yes
 
 
 def test_exit_trims_position_over_market_cap(env):
@@ -405,6 +472,13 @@ def test_exit_trims_position_over_market_cap(env):
     (rec,) = apply_exit_rules(pm.guard, priced(0.30), at(0.30))
     assert b.positions["TOKEN_YES"][1] == pytest.approx(10.0)
     assert read_log(log)[-1]["exit_reason"] == "over_market_cap"
+
+
+def test_stop_loss_does_not_dump_into_a_thin_book(env):
+    from agents.application.portfolio import apply_exit_rules
+    pm, _ = env
+    pm.execute_market_order(MARKET, 3, "Yes")
+    assert apply_exit_rules(pm.guard, priced(0.15), at(0.02)) == []   # worth 0.15, bid 0.02
 
 
 def test_exit_stop_loss_and_take_profit(env):
@@ -564,15 +638,20 @@ def test_best_price_uses_ask_to_buy_and_bid_to_sell():
     book = {"bids": [{"price": "0.01"}, {"price": "0.02"}],
             "asks": [{"price": "0.03"}, {"price": "0.023"}]}
     get = lambda url, params=None, timeout=None: Res(book)
-    assert best_price("t", "BUY", get) == 0.023
-    assert best_price("t", "SELL", get) == 0.02
+    assert best_price("t", "BUY", get=get) == 0.023
+    assert best_price("t", "SELL", get=get) == 0.02
     with pytest.raises(NoLiquidity):
-        best_price("t", "SELL", lambda *a, **k: Res({"bids": [], "asks": []}))
+        best_price("t", "SELL", get=lambda *a, **k: Res({"bids": [], "asks": []}))
+    # an order bigger than the best quote pays the average of what it takes
+    book["asks"] = [{"price": "0.50", "size": "100"}, {"price": "0.20", "size": "10"}]
+    assert best_price("t", "BUY", 7, get=get) == pytest.approx(7 / 20)     # $2 at 0.20, $5 at 0.50
+    with pytest.raises(NoLiquidity):
+        best_price("t", "BUY", 1000, get=get)
 
 
 def test_buys_fill_at_the_ask_not_the_mid(env):
     pm, _ = env
-    pm.quote = lambda token, side: 0.33 if side == "BUY" else 0.27
+    pm.quote = lambda token, side, size=None: 0.33 if side == "BUY" else 0.27
     assert pm.execute_market_order(MARKET, 3, "Yes")["price"] == 0.33
 
 
@@ -586,7 +665,7 @@ def test_implausible_edge_rule():
 
 def test_trader_skips_implausible_llm_edge(env):
     pm, log = env
-    t, _ = make_trader(pm, llm_output="outcome:Yes, price:0.95, size:0.1, side:BUY,")
+    t, _ = make_trader(pm, prob=0.95)
     assert t.one_best_trade(delay=0) is None
     rec = read_log(log)[-1]
     assert rec["status"] == "skipped" and "market price" in rec["reason"]
@@ -881,6 +960,21 @@ def test_github_tries_run_once_per_window(tmp_path):
     assert due("2026-12-16 10").returncode == due("2026-12-17 08").returncode == 0
     assert due("2026-12-17 00").returncode == due("2026-12-17 07").returncode == 1   # overnight
     assert due("2026-12-16 09", "workflow_dispatch").returncode == 0  # button always works
+
+
+def test_mac_starts_a_run_github_missed_but_only_once(github, monkeypatch):
+    from agents.application import remote
+    bare, seed = github
+    _git(seed, "push", "-q", str(bare), "HEAD:main")
+    monkeypatch.setattr(remote, "_nudged", 0.0)
+    at = lambda h, m: datetime(2026, 12, 16, h, m)  # noqa: E731
+    assert not remote.nudge(at(14, 20))                  # GitHub still has time
+    assert not remote.nudge(at(7, 50))                   # overnight
+    assert remote.nudge(at(14, 40)) and not remote.nudge(at(14, 45))
+    _git(bare, "rev-parse", "--verify", "run-now")
+    monkeypatch.setattr(remote, "_nudged", 0.0)
+    (remote.DIR / "LAST_WINDOW").write_text("2026-12-16/7\n")
+    assert not remote.missed_window(at(15, 30)) and remote.missed_window(at(16, 40))
 
 
 def test_late_run_keeps_its_windows_topic(monkeypatch):

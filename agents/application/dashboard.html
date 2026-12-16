@@ -291,6 +291,7 @@ tr.detail td { background: var(--sunk); white-space: pre-wrap; font-size: 13px; 
         <div><div class="label">Open positions</div><div class="tile-value" id="npos">–</div></div>
         <div><div class="label">Unrealized P&amp;L</div><div class="tile-value" id="unreal">–</div></div>
         <div><div class="label">Realized P&amp;L</div><div class="tile-value" id="real">–</div></div>
+        <div><div class="label">If sold now, after fees</div><div class="tile-value" id="cash-out">–</div></div>
       </div>
     </div>
     <div class="card" id="sec-guardrails">
@@ -390,6 +391,7 @@ function render() {
     `<span class="${cls(pnl)}">${arrow(pnl)}${signed(pnl)} (${(pnl / data.starting_cash * 100).toFixed(2)}%)</span> <span class="muted">vs ${usd(data.starting_cash, 0)} start</span>`;
   $("cash").textContent = usd(s.cash);
   $("npos").textContent = s.open_positions;
+  $("cash-out").textContent = s.cash_out == null ? "n/a" : usd(s.cash_out);
   $("unreal").innerHTML = `<span class="${cls(s.unrealized_pnl)}">${arrow(s.unrealized_pnl)}${signed(s.unrealized_pnl)}</span>`;
   $("real").innerHTML = `<span class="${cls(s.realized_pnl)}">${arrow(s.realized_pnl)}${signed(s.realized_pnl)}</span>`;
 
@@ -1324,7 +1326,8 @@ function positionPanel(token) {
   };
 }
 const ruleRows = () => { const g = data.strategy; return [
-  ["Minimum edge", `${(g.min_edge * 100).toFixed(0)} points`, "The estimate must beat the market price by at least this much."],
+  ["Minimum edge", `${(g.min_edge * 100).toFixed(0)} points`, "The estimate must beat the real cost of a share, fee included, by at least this much."],
+  ["Maximum spread", `${(g.max_spread * 100).toFixed(0)} points`, "Markets whose buy and sell prices are further apart than this are skipped."],
   ["Maximum ratio", `${g.max_edge_ratio}×`, "An estimate more than this many times the market price is treated as a mistake."],
   ["Maximum gap", `${(g.max_edge_abs * 100).toFixed(0)} points`, "An estimate further than this from the market price is treated as a mistake."]]; };
 const capRows = () => { const L = data.limits; return [
@@ -1368,7 +1371,7 @@ const INSIDE = {
            ["Events fetched", String(g.events_to_fetch), "The most-traded open events on Polymarket."],
            ["Resolves within", daysText(g.max_days_to_resolve), "Later markets are ignored, so results come back sooner."],
            ["Best events for the topic", String(g.event_candidates), "Picked by how closely they match the topic."],
-           ["Markets shortlisted", String(g.market_candidates), "From those events. Oracle gets the first one that passes the checks below."],
+           ["Markets shortlisted", String(g.market_candidates), `That pass the checks below. Oracle rates the top ${g.forecasts_per_run} and Broker buys at most the best one.`],
            ["Price range", `${(g.min_entry_price * 100).toFixed(0)}¢ to ${((1 - g.min_entry_price) * 100).toFixed(0)}¢`, "Every outcome must be priced inside this range."],
            ["Cooldown", g.skip_cooldown_hours == null ? "off" : `${g.skip_cooldown_hours} hours`, "A market that was passed on or refused is left alone for this long."]]);
        }},
@@ -1456,7 +1459,7 @@ const INSIDE = {
          ptext(c, S.s.equity == null ? "--" : "$" + S.s.equity.toFixed(2), 48, 10, "#fff1cf", 2); if (S.pnl != null) ptext(c, (S.pnl >= 0 ? "+" : "-") + Math.abs(S.pct).toFixed(1) + "%", 48, 26, S.pnl >= 0 ? "#86cc72" : "#ff8a9c", 2);
          curve(c, 120, 10, 72, 26, data.deployed_series.map(p => p.deployed), S.L.max_open_exposure_usd, r.color);
        },
-       panel(box) { const s = data.summary; box.innerHTML = equityHTML() + facts([["Cash", usd(s.cash)], ["Positions worth", usd(s.market_value)], ["Unrealized P&L", signed(s.unrealized_pnl), cls(s.unrealized_pnl)], ["Realized P&L", signed(s.realized_pnl), cls(s.realized_pnl)]]); }},
+       panel(box) { const s = data.summary; box.innerHTML = equityHTML() + facts([["Cash", usd(s.cash)], ["Positions worth", usd(s.market_value)], ["If sold now, after fees", s.cash_out == null ? "n/a" : usd(s.cash_out)], ["Unrealized P&L", signed(s.unrealized_pnl), cls(s.unrealized_pnl)], ["Realized P&L", signed(s.realized_pnl), cls(s.realized_pnl)]]); }},
       {id: "dashboard", label: "Full dashboard", box: [82, 56, 76, 20], href: "#dashboard",
        draw(c, t) { bigDesk(c, 82, 60, 76, "#6b4a3a"); for (let i = 0; i < 12; i++) R(c, 86 + i * 6, 62, 4, 2, (t + i) % 7 ? ["#f0645a", "#f5c752", "#86cc72", "#74c9c6", "#dd93d3"][i % 5] : "#ffffff"); }},
       {id: "comms", label: "The wire", box: [18, 56, 40, 54], title: "On the wire", sub: "Everything the crew reported, newest first",

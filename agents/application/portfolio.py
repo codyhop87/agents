@@ -12,9 +12,11 @@ from typing import Callable
 import httpx
 
 from agents.polymarket.book import NoLiquidity, best_price
+from agents.utils.trading import fee_per_share
 from guardrails import DecisionLog, Guard, Limits, PaperBroker, Refused
 
 GAMMA_MARKETS = "https://gamma-api.polymarket.com/markets"
+MIN_FILL = 0.7   # exit rules never sell for less than this share of the market price
 
 # token_id -> raw Gamma market dict (or None if not found)
 MarketLookup = Callable[[str], "dict | None"]
@@ -57,7 +59,9 @@ def tag_positions(guard: Guard, lookup: MarketLookup = gamma_market_for_token) -
 
 
 def is_resolved(market: dict) -> bool:
-    return bool(market.get("closed")) and market.get("umaResolutionStatus") == "resolved"
+    """Gamma moved this from umaResolutionStatus to resolutionStatus in December 2026."""
+    return bool(market.get("closed")) and "resolved" in (market.get("umaResolutionStatus"),
+                                                         market.get("resolutionStatus"))
 
 
 def settle_resolved(guard: Guard, lookup: MarketLookup = gamma_market_for_token,
@@ -101,9 +105,10 @@ def apply_exit_rules(guard: Guard, lookup: MarketLookup = gamma_market_for_token
                      quote=best_price) -> list:
     """Sell positions that hit take-profit, stop-loss, or exceed the per-market cap.
 
-    Rules trigger on the Gamma price; the sell fills at the best bid. A sell the
-    guard refuses (kill switch, price outside 0.01-0.99) or one with no bids is
-    left for settlement; it does not stop the other exits.
+    Rules trigger on the Gamma price; the sell fills at what the bids pay. A sell the
+    guard refuses (kill switch), one without enough bids, or one that would fetch far
+    less than the market price (a thin book, not a real loss) waits for a later run
+    or settlement; it does not stop the other exits.
     """
     sold = []
     for token in list(guard.broker.positions):
@@ -116,11 +121,13 @@ def apply_exit_rules(guard: Guard, lookup: MarketLookup = gamma_market_for_token
             continue
         reason, shares = rule
         try:
-            bid = quote(token, "SELL")
+            bid = quote(token, "SELL", shares)
         except (NoLiquidity, httpx.HTTPError):
             continue
+        if bid < MIN_FILL * price or not 0.01 <= bid <= 0.99:
+            continue
         try:
-            sold.append(guard.sell(token, shares, bid, reason=reason,
+            sold.append(guard.sell(token, shares, bid, reason=reason, fee=fee_per_share(market, bid),
                                    context={"market_id": market.get("id"),
                                             "question": market.get("question")}))
         except Refused:

@@ -49,7 +49,8 @@ done
 
 save() {
   rm -f state/RUNNING
-  [ "$status" = 0 ] || rm -f state/LAST_WINDOW      # it broke, so let the next try have a go
+  # it broke, or ended on an error (those still exit 0), so let the next try have a go
+  if [ "$status" != 0 ] || tail -n 1 "$DECISIONS_LOG" | grep -Eq '"status": "(error|gave_up)"'; then rm -f state/LAST_WINDOW; fi
   tail -c 20000 "$LOG" > state/last-run.log
   st add -A && st commit -q -m "Run finished"
   for _ in 1 2 3 4 5 6; do

@@ -130,7 +130,14 @@ All orders go through `guardrails.Guard` into a `PaperBroker`; nothing is sent
 to the exchange and no private key is needed (this fork has no order-signing
 code). Per-trade, per-market, per-event, total exposure, daily trade and daily
 loss limits apply, plus exit rules (take-profit, stop-loss, trimming over-cap
-positions). Buys fill at the order book's best ask and sells at the best bid.
+positions). Orders fill against the real order book, walking past the best quote when it is
+too small, and pay Polymarket's own taker fee.
+
+Each run the LLM rates up to five markets from different events (`FORECASTS_PER_RUN`).
+It gets the date, the rules, recent headlines (Google News RSS; only the market's
+question is sent) and the market price. The best one is bought if its estimate beats
+the full cost of a share by `MIN_EDGE`; every estimate is logged so it can be scored.
+Matches already under way and markets with a spread over `MAX_SPREAD` are skipped.
 The agent only considers markets priced 5-95% that resolve within 30 days (so
 results arrive in weeks), passes over any market it skipped or was refused on in
 the last 24 hours, and skips trades where the LLM's probability is implausibly
@@ -184,6 +191,9 @@ scripts/github/private-repo.sh switch   # stop the Mac's schedule, let GitHub tr
 The dashboard stays on your Mac and downloads the latest history; sells and the kill
 switch are sent to GitHub. `status` shows recent runs and `back` returns trading to the
 Mac. The scripts refuse to upload to a public repo, and no key is ever uploaded.
+
+GitHub's timer sometimes skips runs. While your Mac is on, the dashboard service
+notices a missed window after 35 minutes and starts that run on GitHub itself.
 
 **Paid, on a server.** Runs start on time and don't depend on GitHub. You need
 Ubuntu 24.04, 2 GB of memory, with your SSH key added. Then, from your Mac:

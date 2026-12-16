@@ -12,7 +12,8 @@ on:
     - cron: "17,47 8-23 * * *"
       timezone: "America/New_York"
   push:
-    branches: [test-run]               # a trial run; saves no trades
+    # test-run: a trial that saves no trades. run-now: the Mac's dashboard noticed a missed run
+    branches: [test-run, run-now]
   workflow_dispatch:
 
 permissions:

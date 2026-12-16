@@ -1,28 +1,13 @@
-"""Pure helpers for turning an LLM trade recommendation into an order.
+"""Pure helpers for turning an LLM forecast into an order.
 
 Kept free of network / web3 / LLM imports so it can be unit-tested directly.
 """
 import ast
+import json
 import os
-import re
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 MIN_HOURS_TO_RESOLVE = 1   # skip markets about to close (in-play, thin books)
-
-
-def opposite_buy(decision: "TradeDecision", outcomes) -> "TradeDecision | None":
-    """A SELL of one outcome, restated as a BUY of the other in a two-outcome
-    market. The LLM's `price` is its probability for the outcome it named, so
-    the other outcome gets 1 - price. None if the market isn't two-outcome."""
-    names = [str(o) for o in _as_list(outcomes)]
-    if len(names) != 2:
-        return None
-    other = [o for o in names if o.lower() != decision.outcome.lower()]
-    if len(other) != 1:
-        return None
-    return TradeDecision(price=round(1 - decision.price, 6),
-                         size_fraction=decision.size_fraction, side="BUY", outcome=other[0])
 
 
 def _setting(name: str, default: float) -> float | None:
@@ -70,14 +55,6 @@ def resolves_in_window(end, max_days: float | None, now: datetime | None = None)
     return max_days is None or t <= now + timedelta(days=max_days)
 
 
-@dataclass
-class TradeDecision:
-    price: float
-    size_fraction: float  # fraction of available funds, 0 < x <= 1
-    side: str             # "BUY" or "SELL"
-    outcome: str          # one of the market's outcomes, canonical spelling
-
-
 def _as_list(value) -> list:
     """Gamma returns outcomes / prices / token ids as stringified lists."""
     if isinstance(value, str):
@@ -85,36 +62,29 @@ def _as_list(value) -> list:
     return list(value)
 
 
-def _field(text: str, name: str, pattern: str) -> str | None:
-    m = re.search(rf"\b{name}\s*:\s*['\"`$]?\s*({pattern})", text, re.IGNORECASE)
-    return m.group(1).strip() if m else None
+def has_started(game_start, now: datetime | None = None) -> bool:
+    """True if a match has begun or is about to. Sports markets stay open for days
+    after the game, so their end date can't tell; betting on one in play, against
+    people watching it, is a losing game."""
+    t = parse_time(game_start) if game_start else None
+    return t is not None and t < (now or datetime.now(timezone.utc)) + timedelta(hours=MIN_HOURS_TO_RESOLVE)
 
 
-def parse_best_trade(text: str, outcomes) -> TradeDecision:
-    """Parse the one_best_trade LLM response. Raises ValueError rather than guess."""
-    outcomes = [str(o) for o in _as_list(outcomes)]
-    price = _field(text, "price", r"\d*\.?\d+")
-    size = _field(text, "size", r"\d*\.?\d+")
-    side = _field(text, "side", r"BUY|SELL")
-    outcome = _field(text, "outcome", r"[^,'\"`\n]+")
+def fee_per_share(market: dict, price: float) -> float:
+    """Polymarket's taker fee for one share: rate * (p * (1 - p)) ** exponent, from
+    the market's own feeSchedule (https://docs.polymarket.com/trading/fees)."""
+    if not market.get("feesEnabled"):
+        return 0.0
+    f = market.get("feeSchedule") or {}
+    return float(f.get("rate") or 0) * (price * (1 - price)) ** float(f.get("exponent") or 1)
 
-    if price is None or size is None:
-        raise ValueError(f"could not parse price/size from LLM output: {text!r}")
-    if outcome is None:
-        raise ValueError(f"LLM output names no outcome: {text!r}")
-    matches = [o for o in outcomes if o.lower() == outcome.lower()]
-    if not matches:
-        raise ValueError(f"LLM outcome {outcome!r} is not one of {outcomes}")
 
-    size_fraction = float(size)
-    if not 0 < size_fraction <= 1:
-        raise ValueError(f"size {size_fraction} is not a fraction in (0, 1]")
-    return TradeDecision(
-        price=float(price),
-        size_fraction=size_fraction,
-        side=(side or "BUY").upper(),
-        outcome=matches[0],
-    )
+def parse_forecast(text: str) -> float:
+    """Probability of the first outcome from the LLM's JSON. Raises rather than guess."""
+    p = json.loads(text)["probability"]
+    if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0 <= p <= 1:
+        raise ValueError(f"not a probability: {p!r}")
+    return float(p)
 
 
 def outcome_index(market_metadata: dict, outcome: str) -> int:
