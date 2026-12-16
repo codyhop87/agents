@@ -30,6 +30,12 @@ def max_days_to_resolve() -> float | None:
     return _setting("MAX_DAYS_TO_RESOLVE", 30)
 
 
+def skip_sports() -> bool:
+    """Leave out sports and esports (SKIP_SPORTS=off brings them back). On 1,000 resolved
+    markets, nearly all sports, the LLM knew nothing the price didn't."""
+    return (os.getenv("SKIP_SPORTS") or "").strip().lower() not in ("off", "no", "false", "0")
+
+
 def skip_cooldown_hours() -> float | None:
     """Don't reconsider a market skipped or refused within this many hours
     (SKIP_COOLDOWN_HOURS, default 24)."""

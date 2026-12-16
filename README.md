@@ -137,7 +137,8 @@ Each run the LLM rates up to five markets from different events (`FORECASTS_PER_
 It gets the date, the rules, recent headlines (Google News RSS; only the market's
 question is sent) and the market price. The best one is bought if its estimate beats
 the full cost of a share by `MIN_EDGE`; every estimate is logged so it can be scored.
-Matches already under way and markets with a spread over `MAX_SPREAD` are skipped.
+Sports and esports are left out (`SKIP_SPORTS=off` brings them back); so are matches
+already under way and markets with a spread over `MAX_SPREAD`.
 The agent only considers markets priced 5-95% that resolve within 30 days (so
 results arrive in weeks), passes over any market it skipped or was refused on in
 the last 24 hours, and skips trades where the LLM's probability is implausibly

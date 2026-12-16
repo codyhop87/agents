@@ -7,10 +7,10 @@ import os
 import time
 from datetime import datetime, timedelta
 
-from agents.utils.trading import max_days_to_resolve, skip_cooldown_hours
+from agents.utils.trading import max_days_to_resolve, skip_cooldown_hours, skip_sports
 
 DEFAULT_TOPICS = ["politics", "geopolitics", "economy and finance", "crypto",
-                  "technology and AI", "sports", "science", "culture and entertainment"]
+                  "technology and AI", "science", "culture and entertainment"]
 
 
 def _env_float(name: str, default: float) -> float:
@@ -79,5 +79,6 @@ def search_settings() -> dict:
             "events_to_fetch": int(os.getenv("EVENTS_TO_FETCH") or 300),
             "event_candidates": int(os.getenv("EVENT_CANDIDATES") or 20),
             "market_candidates": int(os.getenv("MARKET_CANDIDATES") or 20),
+            "skip_sports": skip_sports(),
             "max_days_to_resolve": max_days_to_resolve(),
             "skip_cooldown_hours": skip_cooldown_hours()}

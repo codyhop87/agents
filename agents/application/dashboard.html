@@ -1327,6 +1327,7 @@ function positionPanel(token) {
 }
 const ruleRows = () => { const g = data.strategy; return [
   ["Minimum edge", `${(g.min_edge * 100).toFixed(0)} points`, "The estimate must beat the real cost of a share, fee included, by at least this much."],
+  ["Sports", g.skip_sports ? "Skipped" : "Allowed", "In testing, the AI knew nothing about sports and esports that the price didn't."],
   ["Maximum spread", `${(g.max_spread * 100).toFixed(0)} points`, "Markets whose buy and sell prices are further apart than this are skipped."],
   ["Maximum ratio", `${g.max_edge_ratio}×`, "An estimate more than this many times the market price is treated as a mistake."],
   ["Maximum gap", `${(g.max_edge_abs * 100).toFixed(0)} points`, "An estimate further than this from the market price is treated as a mistake."]]; };

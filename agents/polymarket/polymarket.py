@@ -13,10 +13,12 @@ from py_clob_client.clob_types import OrderBookSummary
 
 from agents.polymarket.book import best_price
 from agents.utils.objects import SimpleMarket, SimpleEvent
-from agents.utils.trading import MIN_HOURS_TO_RESOLVE, fee_per_share, max_days_to_resolve, token_id_for_outcome
+from agents.utils.trading import MIN_HOURS_TO_RESOLVE, fee_per_share, max_days_to_resolve, skip_sports, token_id_for_outcome
 from guardrails import DecisionLog, Guard, Limits, PaperBroker
 
 load_dotenv()
+
+SPORTS_TAGS = [1, 64]   # Polymarket's tag ids for sports and esports
 
 
 class Polymarket:
@@ -133,6 +135,8 @@ class Polymarket:
             fmt = "%Y-%m-%dT%H:%M:%SZ"
             window = {"end_date_min": (now + timedelta(hours=MIN_HOURS_TO_RESOLVE)).strftime(fmt),
                       "end_date_max": (now + timedelta(days=days)).strftime(fmt)}
+        if skip_sports():
+            window["exclude_tag_id"] = SPORTS_TAGS
         for offset in range(0, wanted, 100):
             params = {"active": "true", "closed": "false", "archived": "false",
                       "order": "volume24hr", "ascending": "false",

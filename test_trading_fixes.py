@@ -57,7 +57,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("POLYGON_WALLET_PRIVATE_KEY", raising=False)
     for name in ("MAX_DAYS_TO_RESOLVE", "SKIP_COOLDOWN_HOURS", "MIN_ENTRY_PRICE", "MIN_EDGE",
-                 "MAX_EDGE_RATIO", "MAX_EDGE_ABS"):
+                 "MAX_EDGE_RATIO", "MAX_EDGE_ABS", "SKIP_SPORTS", "MAX_SPREAD", "FORECASTS_PER_RUN"):
         monkeypatch.delenv(name, raising=False)   # defaults, not the user's .env
     log = tmp_path / "decisions.jsonl"
     guard = Guard(
@@ -610,6 +610,10 @@ def test_events_fetch_pages_by_volume(env, monkeypatch):
     monkeypatch.setenv("EVENTS_TO_FETCH", "500")
     events = pm.get_all_events()
     assert len(events) == 230 and [c["offset"] for c in calls] == [0, 100, 200]
+    assert all(c["exclude_tag_id"] == [1, 64] for c in calls)             # no sports or esports
+    monkeypatch.setenv("SKIP_SPORTS", "off")
+    pm.get_all_events()
+    assert "exclude_tag_id" not in calls[-1]
     assert all(c["order"] == "volume24hr" and c["closed"] == "false" for c in calls)
 
 
