@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   deploy:
+    if: ${{ !github.event.repository.private }}   # the private copy saves its free minutes for runs
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:

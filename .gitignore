@@ -33,3 +33,7 @@ paper_trades.jsonl
 decisions.jsonl
 logs/
 paper_trades.jsonl.lock
+
+# private GitHub copy of the trade history
+remote-state/
+state/

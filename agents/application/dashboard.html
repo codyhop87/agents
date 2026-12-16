@@ -436,9 +436,12 @@ async function load() {
   try {
     const r = await fetch("/api/state");
     if (!r.ok) throw new Error(await r.text());
+    const hadError = data && data.remote && data.remote.error;
     data = await r.json();
     render();
-    $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+    const gh = data.remote;
+    if (gh && gh.error && !hadError) toast("Can't reach GitHub: showing the last downloaded trades");
+    $("updated").textContent = gh && gh.error ? "Offline: trades as of " + (gh.synced ? new Date(gh.synced * 1000).toLocaleTimeString() : "the last download") : "Updated " + new Date().toLocaleTimeString();
   } catch (e) {
     $("updated").textContent = "Refresh failed: " + e.message;
   }
@@ -924,7 +927,7 @@ const ROOMS = [
      R(c, 4, 42, 38, 2, (S.halted || S.refusedRecent) && t % 2 ? "#ff5470" : "#ffb35c");    // the gate
    }},
   {id: "mission", name: "Mission Control", crew: "Dispatch", role: "Scheduler", color: "#2ee6c5", floor: ["#10333a", "#143c43"], wall: "#0a2226",
-   info: "A macOS launchd job starts one paper run every 2 hours from 8 AM to 10 PM. Each run first checks exits and settlements, then looks for one new trade. Errors are retried up to 3 times and logged.",
+   info: "A schedule starts one paper run every 2 hours from 8 AM to 10 PM. Each run first checks exits and settlements, then looks for one new trade. Errors are retried up to 3 times and logged.",
    pill: (S) => "next " + S.next,
    line: (S) => S.halted ? "Runs paused: kill switch on" : S.lastError && Date.now() / 1000 - S.lastError.ts < 7200 ? `Snag: ${short(S.lastError.error || S.lastError.reason || "", 46)}` : `Next run ${S.next} · every 2h, 8 AM–10 PM`,
    rows: (S) => [["Next run", S.next], ["Schedule", data.schedule && data.schedule.installed ? "8 AM–10 PM, 2h" : "not installed"],
@@ -1355,7 +1358,7 @@ const INSIDE = {
     people(c, t, S, r) { walker(c, t, S, 60, 160, 106, mix(r.color, "#ffffff", .4), HAIR[3]); },
     furniture(c, t, S, r) { monitor(c, 116, 51, r.color, t); bigDesk(c, 98, 63, 54); },
     objects: () => [
-      {id: "schedule", label: "Run schedule", box: [58, 6, 128, 35], title: "Run schedule", sub: data.schedule.host === "server" ? "Runs happen on your cloud server, even with your Mac off" : "Runs happen only while your Mac is on and awake",
+      {id: "schedule", label: "Run schedule", box: [58, 6, 128, 35], title: "Run schedule", sub: data.schedule.host === "github" ? "Runs happen on GitHub, even with your Mac off. They can start late" : data.schedule.host === "server" ? "Runs happen on your cloud server, even with your Mac off" : "Runs happen only while your Mac is on and awake",
        draw(c, t, S, r) { frameScreen(c, 58, 6, 128, 35, r.color); (data.schedule.upcoming || []).slice(0, 8).forEach((u, i) => { const x = 62 + (i % 4) * 31, y = 10 + Math.floor(i / 4) * 15, h = new Date(u.ts * 1000).getHours(); R(c, x, y, 28, 12, i ? "#0d3a3a" : t % 4 < 2 ? r.color : "#1d8a7c"); ptext(c, `${h % 12 || 12}${h < 12 ? "AM" : "PM"}`, x + 6, y + 4, i ? "#9ff5e6" : "#05201d"); }); },
        panel(box) { const up = data.schedule.upcoming || []; box.innerHTML = up.length ? facts([["Next run", when(up[0].ts)], ["Topic", up[0].topic], ["Trading", S.halted ? "Halted" : "On", S.halted ? "bad" : "ok"]]) + tbl(["Run", "Topic"], up.map(u => [when(u.ts), esc(u.topic)])) : none("The schedule is not installed"); }},
       {id: "history", label: "Run history", box: [16, 58, 60, 38], title: "Run history", sub: "What each run ended up doing, newest first",

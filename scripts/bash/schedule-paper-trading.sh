@@ -11,6 +11,7 @@ HOURS="8 10 12 14 16 18 20 22"
 
 case "${1:-}" in
 install)
+  if [ -e "$REPO/remote-state/LIVE" ]; then echo "GitHub does the trading now; run scripts/github/private-repo.sh back first." >&2; exit 1; fi
   mkdir -p "$REPO/logs" "$HOME/Library/LaunchAgents"
   chmod +x "$REPO/scripts/bash/run-paper-trade.sh"
   {

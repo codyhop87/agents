@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   test:
+    if: ${{ !github.event.repository.private }}   # the private copy saves its free minutes for runs
     runs-on: ubuntu-latest
     strategy:
       matrix:

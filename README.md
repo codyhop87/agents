@@ -163,7 +163,20 @@ back out. The full dashboard is on the top bar and the Command Deck's console.
 
 ### Running it with your computer off
 
-A Mac that is off or asleep can't run anything, so use a small always-on server:
+**Free, on GitHub.** Create an empty **private** repo named `paper-agent`, add your
+OpenAI key there as an Actions secret named `OPENAI_API_KEY`, then:
+
+```
+scripts/github/private-repo.sh setup    # upload code, limits and history; the Mac keeps trading
+scripts/github/private-repo.sh test     # trial run on GitHub; saves no trades
+scripts/github/private-repo.sh switch   # stop the Mac's schedule, let GitHub trade
+```
+
+The dashboard stays on your Mac and downloads the latest history; sells and the kill
+switch are sent to GitHub. `status` shows recent runs and `back` returns trading to the
+Mac. The scripts refuse to upload to a public repo, and no key is ever uploaded.
+
+**Paid, on a server.** Runs start on time and don't depend on GitHub. You need
 Ubuntu 24.04, 2 GB of memory, with your SSH key added. Then, from your Mac:
 
 ```

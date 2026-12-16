@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from agents.application import remote
 from agents.application.portfolio import gamma_market_for_token, token_price, _as_list
 from agents.application.strategy import search_settings, upcoming_runs
 from agents.polymarket.book import NoLiquidity, best_price
@@ -37,15 +38,38 @@ _market_cache: dict = {}  # token -> (fetched_at, market | None)
 
 
 def trades_path() -> str:
+    if remote.live():                      # GitHub runs the agent: show its history
+        return remote.path("paper_trades.jsonl")
     return os.getenv("PAPER_TRADES_LOG") or "paper_trades.jsonl"
 
 
 def decisions_path() -> str:
+    if remote.live():
+        return remote.path("decisions.jsonl")
     return os.getenv("DECISIONS_LOG") or "decisions.jsonl"
 
 
+def kill_path() -> Path:
+    name = Limits().kill_switch_file
+    return Path(remote.path(name) if remote.live() else name)
+
+
+def change(message: str, apply, during_run: bool = False):
+    """Make a change here, or on GitHub when GitHub runs the agent."""
+    if not remote.live():
+        return apply()
+    try:
+        return remote.change(message, apply, during_run)
+    except remote.RunInProgress as e:
+        raise HTTPException(409, str(e))
+    except remote.RemoteError as e:
+        raise HTTPException(502, f"nothing changed, could not update GitHub ({e})")
+
+
 def load_guard() -> Guard:
-    return Guard(PaperBroker(log_path=trades_path()), Limits.from_env(),
+    limits = Limits.from_env()
+    limits.kill_switch_file = str(kill_path())
+    return Guard(PaperBroker(log_path=trades_path()), limits,
                  decision_log=DecisionLog(decisions_path()))
 
 
@@ -68,7 +92,9 @@ SCHEDULE_TIMER = Path("/etc/systemd/system/timers.target.wants/polymarket-paper-
 
 def schedule_info(plist: Path = SCHEDULE_PLIST, timer: Path = SCHEDULE_TIMER) -> dict:
     """Hours the paper-trade job runs at, if it is installed: a systemd timer on
-    the server (scripts/cloud), a launchd job on a Mac."""
+    the server (scripts/cloud), a launchd job on a Mac, or a GitHub workflow."""
+    if remote.live():
+        return {"installed": True, "host": "github", **remote.workflow_schedule()}
     try:
         m = re.search(r"^OnCalendar=\*-\*-\* ([\d,]+):00:00", timer.read_text(), re.M)
         if m:
@@ -119,6 +145,8 @@ def index():
 
 @app.get("/api/state")
 def state():
+    if remote.live():
+        remote.refresh()
     guard = load_guard()
     broker, L = guard.broker, guard.limits
 
@@ -192,7 +220,8 @@ def state():
             "kill_switch": Path(L.kill_switch_file).exists(),
         },
         "deployed_series": series,
-        "schedule": {**schedule, "upcoming": upcoming_runs(schedule["hours"])},
+        "schedule": {**schedule, "upcoming": upcoming_runs(schedule["hours"], minute=schedule.get("minute", 0))},
+        "remote": remote.status(),
         "strategy": search_settings(),
         "trades": list(reversed(records)),
         "decisions": list(reversed(read_jsonl(decisions_path(), limit=500))),
@@ -206,6 +235,10 @@ class SellRequest(BaseModel):
 
 @app.post("/api/sell")
 def sell(req: SellRequest):
+    return change("Manual sell", lambda: _sell(req))
+
+
+def _sell(req: SellRequest):
     guard = load_guard()
     if req.token not in guard.broker.positions:
         raise HTTPException(404, "no such position")
@@ -233,7 +266,11 @@ class KillRequest(BaseModel):
 
 @app.post("/api/kill")
 def kill(req: KillRequest):
-    path = Path(Limits().kill_switch_file)
+    return change("Halt trading" if req.on else "Resume trading", lambda: _kill(req), during_run=True)
+
+
+def _kill(req: KillRequest):
+    path = kill_path()
     if req.on:
         path.touch()
     elif path.exists():

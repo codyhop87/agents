@@ -1,0 +1,56 @@
+# Paper trading on GitHub's computers, for a PRIVATE repo named "paper-agent" only.
+# Set up with scripts/github/private-repo.sh. Anywhere else this job is skipped, and it
+# stops if the repo is public, because logs and trade history would be visible.
+
+name: Paper run
+
+on:
+  schedule:
+    - cron: "17 8-22/2 * * *"          # not on the hour: GitHub is busiest then
+      timezone: "America/New_York"
+  push:
+    branches: [test-run]               # a trial run; saves no trades
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paper-run                     # never two runs at once
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: endsWith(github.repository, '/paper-agent')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: America/New_York             # daily limits reset at local midnight
+      MODE: ${{ github.ref_name == 'test-run' && 'test' || 'live' }}
+    steps:
+    - name: Stop unless this repo is private
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+    - uses: actions/checkout@v5
+    - uses: actions/checkout@v5
+      with:
+        ref: data
+        path: state
+        fetch-depth: 0
+    - name: Has trading been switched to GitHub yet?
+      id: live
+      run: if [ "$MODE" = test ] || [ -e state/LIVE ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+    - uses: actions/setup-python@v6
+      if: steps.live.outputs.go
+      with:
+        python-version: "3.12"
+        cache: pip
+    - name: Install
+      if: steps.live.outputs.go
+      run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+    - name: Run
+      if: steps.live.outputs.go
+      env:
+        OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      run: scripts/github/run.sh "$MODE"

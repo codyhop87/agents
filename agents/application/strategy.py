@@ -51,13 +51,14 @@ def current_topic(now: float | None = None) -> str:
     return topics[slot % len(topics)]
 
 
-def upcoming_runs(hours: list[int], now: float | None = None, count: int = 8) -> list[dict]:
+def upcoming_runs(hours: list[int], now: float | None = None, count: int = 8,
+                  minute: int = 0) -> list[dict]:
     """The next `count` scheduled runs (local time) and the topic each will search."""
     start = datetime.fromtimestamp(time.time() if now is None else now)
     runs, day = [], start.replace(hour=0, minute=0, second=0, microsecond=0)
     while hours and len(runs) < count:
         for h in sorted(hours):
-            at = day.replace(hour=h)
+            at = day.replace(hour=h, minute=minute)
             if at > start and len(runs) < count:
                 runs.append({"ts": at.timestamp(), "topic": current_topic(at.timestamp())})
         day += timedelta(days=1)

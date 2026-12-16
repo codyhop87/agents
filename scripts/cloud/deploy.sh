@@ -45,6 +45,7 @@ setup)
   else echo "Fix the failed checks before switching." >&2; exit 1; fi
   ;;
 switch)
+  if [ -e remote-state/LIVE ]; then echo "GitHub does the trading now; run scripts/github/private-repo.sh back first." >&2; exit 1; fi
   state="$(is_live)"
   [ "$state" = idle ] || { echo "The server is already the live copy; its history won't be overwritten." >&2; exit 1; }
   if [ -z "${SKIP_CHECK:-}" ]; then

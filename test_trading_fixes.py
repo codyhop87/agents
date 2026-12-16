@@ -754,3 +754,101 @@ def test_run_script_skips_cleanly_without_internet(tmp_path):
 def test_run_script_trades_once_online_and_drops_wallet_key(tmp_path):
     out = _run_script(tmp_path, (tmp_path / "up").as_uri() if (tmp_path / "up").write_text("ok") else "")
     assert out.returncode == 0 and "TRADED key=[]" in out.stdout
+
+
+# --- trade history on a private GitHub repo (a local bare repo stands in) -------
+
+def _git(cwd, *args):
+    import subprocess
+    r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-C", str(cwd), *args],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+@pytest.fixture
+def github(tmp_path, monkeypatch):
+    """(bare repo, runner's checkout); remote.DIR is the Mac's clone, already switched."""
+    from agents.application import remote
+    bare, seed, mac = tmp_path / "gh.git", tmp_path / "seed", tmp_path / "remote-state"
+    _git(tmp_path, "init", "-q", "--bare", str(bare))
+    _git(tmp_path, "init", "-q", str(seed))
+    (seed / ".gitattributes").write_text("*.jsonl merge=union\n")
+    for name in ("LIVE", "paper_trades.jsonl", "settings.env"):
+        (seed / name).write_text("")
+    (seed / "decisions.jsonl").write_text('{"ts": 1, "status": "skipped"}\n')
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-qm", "seed")
+    _git(seed, "push", "-q", str(bare), "HEAD:data")
+    _git(tmp_path, "clone", "-q", "-b", "data", str(bare), str(mac))
+    monkeypatch.setattr(remote, "DIR", mac)
+    monkeypatch.setattr(remote, "_status", {"synced": None, "error": None, "tried": 0.0})
+    return bare, seed
+
+
+def _push(seed, name, text):
+    (seed / name).write_text(text)
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-qm", name)
+    _git(seed, "push", "-q", str(seed.parent / "gh.git"), "HEAD:data")
+
+
+def test_remote_change_is_uploaded_and_failed_change_leaves_nothing(github):
+    from agents.application import remote
+    bare, _ = github
+    assert remote.change("halt", lambda: (remote.DIR / "KILL").touch() or "ok") == "ok"
+    assert "KILL" in _git(bare, "ls-tree", "--name-only", "data")
+
+    def broken():
+        (remote.DIR / "junk").touch()
+        raise Refused("no")
+    with pytest.raises(Refused):
+        remote.change("sell", broken)
+    assert not (remote.DIR / "junk").exists()
+
+
+def test_remote_sell_waits_for_run_but_halt_does_not(github):
+    from agents.application import remote
+    _, seed = github
+    _push(seed, "RUNNING", str(int(time.time())))
+    with pytest.raises(remote.RunInProgress):
+        remote.change("sell", lambda: pytest.fail("must not sell during a run"))
+    remote.change("halt", lambda: (remote.DIR / "KILL").touch(), during_run=True)
+    _git(seed, "pull", "-q", "--rebase", str(github[0]), "data")
+    _push(seed, "RUNNING", "1")                                      # left by a crashed run
+    assert remote.change("sell", lambda: "sold") == "sold"
+
+
+def test_remote_change_starts_over_when_a_run_claims_the_history_first(github):
+    from agents.application import remote
+    _, seed = github
+    calls = []
+
+    def sell():
+        calls.append(1)
+        (remote.DIR / "paper_trades.jsonl").write_text("SOLD\n")
+        _push(seed, "RUNNING", str(int(time.time())))                # the run gets there first
+    with pytest.raises(remote.RunInProgress):
+        remote.change("sell", sell)
+    assert calls == [1] and (remote.DIR / "paper_trades.jsonl").read_text() == ""
+
+
+def test_dashboard_uses_github_history_and_reports_when_offline(github, dash, monkeypatch):
+    from agents.application import remote
+    client, _, _ = dash
+    bare, _ = github
+    s = client.get("/api/state").json()
+    assert s["schedule"]["host"] == "github" and s["schedule"]["minute"] == 17
+    assert s["schedule"]["hours"] == [8, 10, 12, 14, 16, 18, 20, 22]
+    assert datetime.fromtimestamp(s["schedule"]["upcoming"][0]["ts"]).minute == 17
+    assert s["remote"]["error"] is None and [d["ts"] for d in s["decisions"]] == [1]
+    assert client.post("/api/kill", json={"on": True}).json() == {"kill_switch": True}
+    assert "KILL" in _git(bare, "ls-tree", "--name-only", "data")
+    assert client.get("/api/state").json()["limits"]["kill_switch"] is True
+
+    bare.rename(bare.with_name("gone.git"))
+    remote._status["tried"] = 0
+    s = client.get("/api/state").json()
+    assert s["remote"]["error"] and s["limits"]["kill_switch"] is True   # last copy still shown
+    assert client.post("/api/kill", json={"on": False}).status_code == 502
+    assert client.get("/api/state").json()["limits"]["kill_switch"] is True

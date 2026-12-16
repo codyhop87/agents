@@ -5,6 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 unset POLYGON_WALLET_PRIVATE_KEY   # never trade with a wallet
 
+if [ -e remote-state/LIVE ]; then
+  echo "Not running: GitHub does the trading now (scripts/github/private-repo.sh back undoes that)."
+  exit 1
+fi
+
 # A Mac often starts a run while waking, before Wi-Fi is back, and can doze off again
 # mid-run. Keep it awake until this run ends.
 if [ "$(uname)" = Darwin ] && [ -z "${PAPER_RUN_AWAKE:-}" ]; then
