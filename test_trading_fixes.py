@@ -929,9 +929,9 @@ def test_dashboard_uses_github_history_and_reports_when_offline(github, dash, mo
     client, _, _ = dash
     bare, _ = github
     s = client.get("/api/state").json()
-    assert s["schedule"]["host"] == "github" and s["schedule"]["minute"] == 17
+    assert s["schedule"]["host"] == "github" and s["schedule"]["minute"] == 47
     assert s["schedule"]["hours"] == [8, 10, 12, 14, 16, 18, 20, 22]
-    assert datetime.fromtimestamp(s["schedule"]["upcoming"][0]["ts"]).minute == 17
+    assert datetime.fromtimestamp(s["schedule"]["upcoming"][0]["ts"]).minute == 47
     assert s["remote"]["error"] is None and [d["ts"] for d in s["decisions"]] == [1]
     assert client.post("/api/kill", json={"on": True}).json() == {"kill_switch": True}
     assert "KILL" in _git(bare, "ls-tree", "--name-only", "data")

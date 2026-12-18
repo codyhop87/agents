@@ -149,7 +149,7 @@ def keep_nudging(every: float = 300) -> None:
 
 
 def workflow_schedule(workflow: Path = DIR.parent / ".github/workflows/paper-run.yml") -> dict:
-    """First try of each 2-hour window, from a cron line such as "17,47 8-23 * * *"."""
+    """First try of each 2-hour window, from a cron line such as "47 8-23 * * *"."""
     for line in workflow.read_text().splitlines():
         if "cron:" in line:
             minute, hours = line.split('"')[1].split()[:2]

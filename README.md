@@ -193,8 +193,18 @@ The dashboard stays on your Mac and downloads the latest history; sells and the 
 switch are sent to GitHub. `status` shows recent runs and `back` returns trading to the
 Mac. The scripts refuse to upload to a public repo, and no key is ever uploaded.
 
-GitHub's timer sometimes skips runs. While your Mac is on, the dashboard service
-notices a missed window after 35 minutes and starts that run on GitHub itself.
+GitHub's timer skips most runs, so the main timer is a free Google Apps Script in
+your own Google account that starts the workflow every hour (`scripts/github/google-timer.gs`):
+
+1. On GitHub: Settings > Developer settings > Fine-grained tokens > Generate. Pick
+   only the `paper-agent` repo, give it **Actions: Read and write** and nothing else,
+   and copy the token.
+2. At script.google.com: New project, replace the code with `google-timer.gs`, then
+   Project Settings > Script properties > add `GITHUB_TOKEN` with that token.
+3. In the editor choose `setup` and press Run, then allow it. Executions shows each try.
+
+While your Mac is on, the dashboard service also notices a missed window after 35
+minutes and starts that run on GitHub itself.
 
 **Paid, on a server.** Runs start on time and don't depend on GitHub. You need
 Ubuntu 24.04, 2 GB of memory, with your SSH key added. Then, from your Mac:

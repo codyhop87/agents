@@ -6,15 +6,21 @@ name: Paper run
 
 on:
   schedule:
-    # GitHub often starts these late or drops them, so there are four tries in each
-    # 2-hour window from 8 AM; due.sh lets only the first one through. A skipped try
-    # costs 1 free minute, which is why there aren't more.
-    - cron: "17,47 8-23 * * *"
+    # GitHub drops most of these, so the main timer is a Google Apps Script
+    # (scripts/github/google-timer.gs) that starts this workflow every hour. These are
+    # a backup, one try an hour; due.sh lets only the first try in each 2-hour window
+    # through. A skipped try costs 1 free minute, which is why there aren't more.
+    - cron: "47 8-23 * * *"
       timezone: "America/New_York"
   push:
     # test-run: a trial that saves no trades. run-now: the Mac's dashboard noticed a missed run
     branches: [test-run, run-now]
   workflow_dispatch:
+    inputs:
+      timer:
+        description: "Leave empty. The Google timer sets it, so this counts as a timed try."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -44,7 +50,9 @@ jobs:
         fetch-depth: 0
     - name: Is a run due?
       id: live
-      run: if [ "$MODE" = test ] || scripts/github/due.sh "$GITHUB_EVENT_NAME"; then echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      env:
+        TRIGGER: ${{ github.event.inputs.timer == 'yes' && 'schedule' || github.event_name }}
+      run: if [ "$MODE" = test ] || scripts/github/due.sh "$TRIGGER"; then echo "go=yes" >> "$GITHUB_OUTPUT"; fi
     - uses: actions/setup-python@v6
       if: steps.live.outputs.go
       with:
